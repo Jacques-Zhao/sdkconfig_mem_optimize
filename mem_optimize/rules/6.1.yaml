@@ -1,0 +1,41 @@
+# v6.1.x 专用。
+
+- id: ringbuf_in_iram
+  symbol: CONFIG_RINGBUF_IN_IRAM
+  priority: 推荐
+  module: ringbuf
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "ringbuf 函数当前放在 IRAM 里换性能。默认放在 flash。关掉后这部分占用回到 flash。v5.5 的对应项是 CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH。"
+  source: "components/esp_ringbuf/Kconfig RINGBUF_IN_IRAM"
+
+- id: mbedtls_aes_fewer_tables
+  symbol: CONFIG_MBEDTLS_AES_FEWER_TABLES
+  priority: 按需
+  module: mbedTLS
+  when: {equals: "n"}
+  suggest: "y"
+  memory: DRAM
+  impact: "少用 AES 表可以降低 ROM/RAM，运行时生成表更慢。v5.5 没有这个选项。"
+  source: "components/mbedtls/Kconfig MBEDTLS_AES_FEWER_TABLES"
+
+- id: mbedtls_aes_rom_tables
+  symbol: CONFIG_MBEDTLS_AES_ROM_TABLES
+  priority: 按需
+  module: mbedTLS
+  when: {equals: "n"}
+  suggest: "y"
+  memory: DRAM
+  impact: "AES 表放回 ROM，少占 RAM，多占 flash。v5.5 没有这个选项。"
+  source: "components/mbedtls/Kconfig MBEDTLS_AES_ROM_TABLES"
+
+- id: event_loop_ext_ram
+  symbol: CONFIG_ESP_EVENT_LOOP_IN_EXT_RAM
+  priority: 按需
+  module: 事件
+  when: {equals: "n"}
+  suggest: "y"
+  memory: DRAM
+  impact: "事件循环相关分配改到外部 RAM，内部 RAM 下降，总 RAM 不下降。从 IRAM ISR 投递事件时，队列相关分配仍在内部 RAM。v5.5 没有这个选项。"
+  source: "components/esp_event/Kconfig ESP_EVENT_LOOP_IN_EXT_RAM"

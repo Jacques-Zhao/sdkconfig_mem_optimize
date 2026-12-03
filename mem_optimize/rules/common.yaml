@@ -1,0 +1,1082 @@
+# 5.5 与 6.1 共用。字节数只写 Kconfig help、esp_task.h 或文档里有的数。
+# 系列文件按 id 覆盖本文件。
+#
+# 每条规则都写进这里，不按某个工程会不会用到来取舍。
+# scope.chips 是适用芯片，对照 sdkconfig 的 CONFIG_IDF_TARGET。
+# 不写 chips 表示所有芯片。芯片不对，或 sdkconfig 里根本没有这个符号，就忽略。
+# priority 取 推荐、按需、谨慎。按需再写 module，报告按模块分表。
+
+- id: bt_release_iram
+  symbol: CONFIG_BT_RELEASE_IRAM
+  priority: 谨慎
+  module: 蓝牙
+  when: {equals: "n"}
+  suggest: "y"
+  scope:
+    chips: [esp32c2]
+  memory: IRAM
+  saving:
+    min_bytes: 21504
+    note: "Kconfig：total saving ~21kB or more of IRAM。文档约 22KB"
+  impact: "调用 esp_bt_mem_release 后把蓝牙 text 并入堆。再次使用蓝牙需要重启。会关闭内存保护。"
+  source: "components/bt/Kconfig BT_RELEASE_IRAM；ram-usage.rst IRAM 优化"
+
+- id: wifi_rx_iram
+  symbol: CONFIG_ESP_WIFI_RX_IRAM_OPT
+  priority: 推荐
+  module: Wi-Fi
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  saving:
+    min_bytes: 17408
+    note: "Kconfig：more than 17Kbytes"
+  impact: "Wi-Fi 接收性能下降。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_RX_IRAM_OPT；ram-usage.rst IRAM 优化"
+
+- id: mbedtls_asymmetric
+  symbol: CONFIG_MBEDTLS_ASYMMETRIC_CONTENT_LEN
+  priority: 按需
+  module: mbedTLS
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  saving:
+    about_bytes: 12288
+    note: "Kconfig：saves 12KB of dynamic memory per TLS connection。按默认出入站长度，每条 TLS 连接"
+  impact: "可以分别设置出入站分片长度。对端报文仍不能超过入站长度。"
+  source: "components/mbedtls/Kconfig MBEDTLS_ASYMMETRIC_CONTENT_LEN"
+
+- id: wifi_iram
+  symbol: CONFIG_ESP_WIFI_IRAM_OPT
+  priority: 推荐
+  module: Wi-Fi
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  saving:
+    min_bytes: 10240
+    note: "Kconfig：more than 10Kbytes"
+  impact: "Wi-Fi 吞吐下降。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_IRAM_OPT；ram-usage.rst IRAM 优化"
+
+- id: wifi_extra_iram
+  symbol: CONFIG_ESP_WIFI_EXTRA_IRAM_OPT
+  priority: 推荐
+  module: Wi-Fi
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  saving:
+    min_bytes: 5120
+    note: "Kconfig：more than 5Kbytes"
+  impact: "Wi-Fi 吞吐下降。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_EXTRA_IRAM_OPT"
+
+- id: coredump_logs
+  symbol: CONFIG_ESP_COREDUMP_LOGS
+  priority: 谨慎
+  module: coredump
+  when: {equals: "y"}
+  suggest: "n"
+  memory: DRAM
+  saving:
+    about_bytes: 5120
+    note: "Kconfig：save ~5KB of internal memory"
+  impact: "关掉 espcoredump 的日志字符串。排障时看不到这些日志。"
+  source: "components/espcoredump/Kconfig ESP_COREDUMP_LOGS"
+
+- id: phy_iram
+  symbol: CONFIG_ESP_PHY_IRAM_OPT
+  priority: 推荐
+  module: PHY
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32c2]
+  memory: IRAM
+  saving:
+    min_bytes: 1126
+    note: "Kconfig：more than 1.1Kbytes。该选项目前只影响 esp32c2"
+  impact: "PHY 性能下降。"
+  source: "components/esp_phy/Kconfig ESP_PHY_IRAM_OPT"
+
+- id: usb_cdc_ets_printf
+  symbol: CONFIG_ESP_CONSOLE_USB_CDC_SUPPORT_ETS_PRINTF
+  priority: 按需
+  module: 控制台
+  when: {equals: "y"}
+  suggest: "n"
+  memory: DRAM
+  saving:
+    about_bytes: 1024
+    note: "Kconfig：saves about 1kB of RAM"
+  impact: "esp_rom_printf 和 ESP_EARLY_LOG 不再从 USB CDC 输出。"
+  source: "components/esp_system/Kconfig（6.1 起在 components/esp_stdio/Kconfig）ESP_CONSOLE_USB_CDC_SUPPORT_ETS_PRINTF"
+
+- id: newlib_nano
+  symbol: CONFIG_LIBC_NEWLIB_NANO_FORMAT
+  priority: 按需
+  module: libc
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 栈
+  saving:
+    about_bytes: 512
+    note: "esp_task.h 的 TASK_EXTRA_STACK_SIZE。未打开时每个相关系统任务多 512 字节。main 会加上，其余任务是否创建取决于功能，这里不乘任务数"
+  impact: "printf/scanf 不支持 64 位整数和 C99 格式。系统任务栈可以少这 512 字节；还能再减多少要看栈水位。"
+  source: "components/esp_system/include/esp_task.h；components/newlib/Kconfig LIBC_NEWLIB_NANO_FORMAT；ram-usage.rst 减少栈内存大小"
+
+- id: wifi_static_rx
+  symbol: CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM
+  priority: 按需
+  module: Wi-Fi
+  when: {above: 6}
+  suggest: 6
+  memory: 堆
+  saving:
+    per_unit: 1600
+    note: "每个静态 RX 缓冲 1600 字节，esp_wifi_init 时分配，直到 deinit。文档：从 10 降到 6 可省 6400 字节"
+  impact: "这是硬件 DMA 接收列表。AMPDU 接收开着时不要低于 6，关掉 AMPDU 后还可以再低。个数下降会降低突发接收能力。"
+  source: "docs/zh_CN/api-guides/wifi.rst Wi-Fi 缓冲区配置"
+
+- id: wifi_dynamic_rx
+  symbol: CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM
+  priority: 按需
+  module: Wi-Fi
+  when: {above: 0}
+  suggest: "减小"
+  memory: 堆
+  saving:
+    per_unit: 1600
+    peak: true
+    note: "文档按每块 1.6KB 计算峰值。实际长度随帧长变化，空闲时不一定占满"
+  impact: "个数是未释放动态 RX 的上限，和 lwIP 接收缓冲共享堆。应与 CONFIG_LWIP_TCP_WND_DEFAULT 一起降低，多条连接时再降窗口。"
+  source: "docs/zh_CN/api-guides/wifi.rst Wi-Fi 缓冲区使用情况"
+
+- id: wifi_dynamic_rx_unlimited
+  symbol: CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM
+  priority: 按需
+  module: Wi-Fi
+  when: {equals: 0}
+  suggest: 32
+  memory: 堆
+  impact: "0 表示不限制动态 RX。收包快于应用处理时会把堆分配完。空闲时不会占满这些缓冲。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_DYNAMIC_RX_BUFFER_NUM"
+
+- id: wifi_dynamic_tx
+  symbol: CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM
+  priority: 按需
+  module: Wi-Fi
+  when: {above: 0}
+  suggest: "减小"
+  memory: 堆
+  saving:
+    per_unit: 1600
+    peak: true
+    note: "文档按每块 1.6KB 计算峰值。实际长度随帧长变化，空闲时不一定占满"
+  impact: "与静态 TX 互斥。个数是未释放动态 TX 的上限，应与 CONFIG_LWIP_TCP_SND_BUF_DEFAULT 一起降低。"
+  source: "docs/zh_CN/api-guides/wifi.rst Wi-Fi 缓冲区使用情况"
+
+- id: wifi_static_tx_choice
+  symbol: CONFIG_ESP_WIFI_STATIC_TX_BUFFER
+  priority: 按需
+  module: Wi-Fi
+  when: {equals: "y"}
+  suggest: "n"
+  memory: 堆
+  impact: "文档建议用动态 TX，空闲时不把发送缓冲占满。PSRAM 优先放 Wi-Fi 内存时必须用静态 TX。静态池的大小见 CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM。"
+  source: "docs/zh_CN/api-guides/wifi.rst 如何提高 Wi-Fi 性能"
+
+- id: wifi_static_tx
+  symbol: CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM
+  priority: 按需
+  module: Wi-Fi
+  when: {above: 0}
+  suggest: "减小"
+  memory: 堆
+  saving:
+    per_unit: 1600
+    peak: true
+    note: "每个静态 TX 缓冲 1600 字节，esp_wifi_init 时分配，直到 deinit"
+  impact: "只在选择静态 TX 时存在。这块内存在初始化后一直占用。"
+  source: "docs/zh_CN/api-guides/wifi.rst Wi-Fi 缓冲区配置"
+
+- id: wifi_rx_ba
+  symbol: CONFIG_ESP_WIFI_RX_BA_WIN
+  priority: 按需
+  module: Wi-Fi
+  when: {above: 6}
+  suggest: 6
+  unless: [CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP]
+  memory: 堆
+  impact: "接收 BA 窗口越大越占内存，吞吐和兼容性会下降。文档建议不超过静态 RX 个数的两倍和动态 RX 个数里较小的那个。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_RX_BA_WIN；wifi.rst 如何提高 Wi-Fi 性能"
+
+- id: wifi_rx_ba_psram
+  symbol: CONFIG_ESP_WIFI_RX_BA_WIN
+  priority: 按需
+  module: Wi-Fi
+  when: {above: 16}
+  suggest: 16
+  requires: [CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP]
+  memory: 堆
+  impact: "Wi-Fi 内存优先放 PSRAM 时，接收 BA 窗口不要低于 16。高于 16 会再占内存。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_RX_BA_WIN"
+
+- id: wifi_tx_ba
+  symbol: CONFIG_ESP_WIFI_TX_BA_WIN
+  priority: 按需
+  module: Wi-Fi
+  when: {above: 6}
+  suggest: 6
+  memory: 堆
+  impact: "发送 BA 窗口越大越占内存，吞吐会下降。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_TX_BA_WIN"
+
+- id: wifi_mgmt_sbuf
+  symbol: CONFIG_ESP_WIFI_MGMT_SBUF_NUM
+  priority: 按需
+  module: Wi-Fi
+  when: {above: 6}
+  suggest: 6
+  memory: 堆
+  impact: "短管理帧（小于 64 字节）的动态缓冲个数。默认 32，范围下限是 6。个数下降后，同时发出的短管理帧变少。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_MGMT_SBUF_NUM"
+
+- id: wifi_csi
+  symbol: CONFIG_ESP_WIFI_CSI_ENABLED
+  priority: 按需
+  module: Wi-Fi
+  when: {equals: "y"}
+  suggest: "n"
+  memory: 堆
+  saving:
+    times: CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM
+    unit: 1024
+    note: "Kconfig：CSI takes about STATIC_RX_BUFFER_NUM KB of RAM"
+  impact: "不用 CSI 时关掉。占用大约等于静态 RX 缓冲个数的 KB 数。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_CSI_ENABLED"
+
+- id: wifi_static_rx_mgmt
+  symbol: CONFIG_ESP_WIFI_RX_MGMT_BUF_NUM_DEF
+  priority: 按需
+  module: Wi-Fi
+  when: {above: 5}
+  suggest: 5
+  requires: [CONFIG_ESP_WIFI_STATIC_RX_MGMT_BUFFER]
+  memory: 堆
+  saving:
+    per_unit: 500
+    note: "每个静态 RX 管理帧缓冲约 500 字节"
+  impact: "只在管理帧缓冲选成静态时按每块约 500 字节计算。默认 5。动态管理帧的长度不固定。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_RX_MGMT_BUF_NUM_DEF"
+
+- id: lwip_iram
+  symbol: CONFIG_LWIP_IRAM_OPTIMIZATION
+  priority: 推荐
+  module: lwIP
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  saving:
+    about_bytes: 10240
+    note: "Kconfig：about 10KB IRAM"
+  impact: "关掉后 lwIP 收发相关函数放回 flash，单核 UDP/TCP 吞吐下降，双核帮助不大。"
+  source: "components/lwip/Kconfig LWIP_IRAM_OPTIMIZATION；wifi.rst 如何提高 Wi-Fi 性能"
+
+- id: lwip_extra_iram
+  symbol: CONFIG_LWIP_EXTRA_IRAM_OPTIMIZATION
+  priority: 推荐
+  module: lwIP
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  saving:
+    about_bytes: 17408
+    note: "Kconfig：about 17KB IRAM"
+  impact: "关掉后 TCP 相关函数放回 flash，TCP 吞吐下降。"
+  source: "components/lwip/Kconfig LWIP_EXTRA_IRAM_OPTIMIZATION"
+
+- id: lwip_snd_buf
+  symbol: CONFIG_LWIP_TCP_SND_BUF_DEFAULT
+  priority: 按需
+  module: lwIP
+  when: {above: 5760}
+  suggest: 5760
+  memory: 堆
+  impact: "高于默认 5760。每条新 TCP 连接的发送缓冲更大，收紧会降低吞吐。运行时还能用 TCP_SNDBUF 改单个套接字。"
+  source: "components/lwip/Kconfig LWIP_TCP_SND_BUF_DEFAULT；ram-usage.rst 堆内存优化"
+
+- id: lwip_wnd
+  symbol: CONFIG_LWIP_TCP_WND_DEFAULT
+  priority: 按需
+  module: lwIP
+  when: {above: 5760}
+  suggest: 5760
+  memory: 堆
+  impact: "高于默认接收窗口 5760。每条新 TCP 连接的接收窗口更大。"
+  source: "components/lwip/Kconfig LWIP_TCP_WND_DEFAULT；ram-usage.rst 堆内存优化"
+
+- id: lwip_ipv6
+  symbol: CONFIG_LWIP_IPV6
+  priority: 按需
+  module: lwIP
+  when: {equals: "y"}
+  suggest: "n"
+  memory: 堆
+  saving:
+    about_bytes: 7168
+    note: "运行 TCP/IP 栈时约 7KB RAM。启动时另省约 2KB RAM 和 39KB flash"
+  impact: "不需要 IPv6 时关闭。关闭后 asio 等依赖 IPv6 的组件不可用。"
+  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
+
+- id: lwip_ipv4
+  symbol: CONFIG_LWIP_IPV4
+  priority: 按需
+  module: lwIP
+  when: {equals: "y"}
+  suggest: "n"
+  memory: 堆
+  saving:
+    about_bytes: 6144
+    note: "运行 TCP/IP 栈时约 6KB RAM。启动时另省约 600 B RAM 和 26KB flash"
+  impact: "本地网络只有 IPv6 时关闭。IPv4 和 IPv6 不要同时关掉。"
+  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
+
+- id: lwip_max_sockets
+  symbol: CONFIG_LWIP_MAX_SOCKETS
+  priority: 按需
+  module: lwIP
+  when: {above: 4}
+  suggest: "减小"
+  memory: 堆
+  impact: "默认 10。少开套接字能降低峰值，WAIT_CLOSE 状态的 TCP 套接字也会更快复用。实际占用取决于同时存在的连接数。"
+  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
+
+- id: lwip_tcpip_mbox
+  symbol: CONFIG_LWIP_TCPIP_RECVMBOX_SIZE
+  priority: 按需
+  module: lwIP
+  when: {above: 6}
+  suggest: 6
+  memory: 堆
+  impact: "默认 32，范围下限 6。邮箱越大吞吐越高，应大于 TCP/UDP 邮箱。降到 6 会降低吞吐。"
+  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
+
+- id: lwip_tcp_mbox
+  symbol: CONFIG_LWIP_TCP_RECVMBOX_SIZE
+  priority: 按需
+  module: lwIP
+  when: {above: 6}
+  suggest: 6
+  memory: 堆
+  impact: "每个 TCP 套接字一个邮箱。推荐值是窗口除以 MSS 再加 2，默认和范围下限都是 6。再加大会提高吞吐并多占内存。"
+  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
+
+- id: lwip_udp_mbox
+  symbol: CONFIG_LWIP_UDP_RECVMBOX_SIZE
+  priority: 按需
+  module: lwIP
+  when: {above: 6}
+  suggest: 6
+  memory: 堆
+  impact: "每个 UDP 套接字一个邮箱。推荐值和范围下限都是 6。再加大会多占内存。"
+  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
+
+- id: lwip_accept_mbox
+  symbol: CONFIG_LWIP_TCP_ACCEPTMBOX_SIZE
+  priority: 按需
+  module: lwIP
+  when: {above: 1}
+  suggest: 1
+  memory: 堆
+  impact: "限制同时排队的已接受连接。Kconfig 推荐 6，不做服务端监听时可以降到 1。"
+  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
+
+- id: lwip_tcp_msl
+  symbol: CONFIG_LWIP_TCP_MSL
+  priority: 按需
+  module: lwIP
+  when: {above: 5000}
+  suggest: "减小"
+  memory: 堆
+  impact: "最大分段寿命，默认 60000 毫秒。减小后 TIME_WAIT 的连接更快关闭和复用，峰值连接数下降。"
+  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
+
+- id: lwip_fin_wait
+  symbol: CONFIG_LWIP_TCP_FIN_WAIT_TIMEOUT
+  priority: 按需
+  module: lwIP
+  when: {above: 5000}
+  suggest: "减小"
+  memory: 堆
+  impact: "FIN 等待时间，默认 20000 毫秒。减小后 FIN_WAIT_2 的连接更快关闭和复用。"
+  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
+
+- id: mbedtls_in_content
+  symbol: CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN
+  priority: 按需
+  module: mbedTLS
+  when: {above: 4096}
+  suggest: "减小"
+  memory: 堆
+  impact: "这是每条 TLS 连接的入站缓冲上限，默认 16384。降得比对端报文短时握手失败（MBEDTLS_ERR_SSL_INVALID_RECORD）。"
+  source: "components/mbedtls/Kconfig MBEDTLS_SSL_IN_CONTENT_LEN；ram-usage.rst 堆内存优化"
+
+- id: mbedtls_keep_peer
+  symbol: CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE
+  priority: 按需
+  module: mbedTLS
+  when: {equals: "y"}
+  suggest: "n"
+  memory: 堆
+  saving:
+    about_bytes: 4096
+    note: "Kconfig：about 4kB of heap。https_request 示例从 42196 B 降到 38533 B"
+  impact: "握手完成后不再保留对端证书。之后不能再从该连接取出对端证书。"
+  source: "docs/zh_CN/api-reference/protocols/mbedtls.rst 减少内存使用"
+
+- id: mbedtls_dynamic_buffer
+  symbol: CONFIG_MBEDTLS_DYNAMIC_BUFFER
+  priority: 按需
+  module: mbedTLS
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  saving:
+    about_bytes: 20183
+    note: "https_request 示例：再打开 DYNAMIC_FREE_CONFIG_DATA 和 DYNAMIC_FREE_CA_CERT 时堆约 22013 B，默认 42196 B。数值随版本变化"
+  impact: "收发缓冲按需申请，发完或读完就释放。握手后要重新注册证书和私钥。与 DTLS、CONFIG_MBEDTLS_SSL_VARIABLE_BUFFER_LENGTH 互斥。"
+  source: "docs/zh_CN/api-reference/protocols/mbedtls.rst 减少内存使用"
+
+- id: mbedtls_dynamic_free_config
+  symbol: CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA
+  priority: 按需
+  module: mbedTLS
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  impact: "握手用完后释放私钥和 DHM 数据。同一条连接再次握手前要重新注册证书和私钥。"
+  source: "docs/zh_CN/api-reference/protocols/mbedtls.rst 减少内存使用"
+
+- id: mbedtls_dynamic_free_ca
+  symbol: CONFIG_MBEDTLS_DYNAMIC_FREE_CA_CERT
+  priority: 按需
+  module: mbedTLS
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  impact: "握手用完后释放 CA 证书。同一条连接再次握手前要重新注册 CA。"
+  source: "docs/zh_CN/api-reference/protocols/mbedtls.rst 减少内存使用"
+
+- id: mbedtls_variable_buffer
+  symbol: CONFIG_MBEDTLS_SSL_VARIABLE_BUFFER_LENGTH
+  priority: 按需
+  module: mbedTLS
+  when: {equals: "y"}
+  suggest: "n"
+  memory: 堆
+  impact: "https_request 示例里只从 42196 B 降到 42120 B，并且会挡住 CONFIG_MBEDTLS_DYNAMIC_BUFFER。关掉后才能改用动态缓冲。"
+  source: "docs/zh_CN/api-reference/protocols/mbedtls.rst 减少内存使用"
+
+- id: compiler_perf
+  symbol: CONFIG_COMPILER_OPTIMIZATION_PERF
+  priority: 推荐
+  module: 编译
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "当前为速度优化，RAM 占用更高。改为 CONFIG_COMPILER_OPTIMIZATION_SIZE 会减小体积并降低速度。"
+  source: "ram-usage.rst IRAM 优化；Kconfig COMPILER_OPTIMIZATION_PERF"
+
+- id: event_post_iram
+  symbol: CONFIG_ESP_EVENT_POST_FROM_IRAM_ISR
+  priority: 推荐
+  module: 事件
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "关闭后不能从放在 IRAM 里的中断处理函数投递 esp_event。"
+  source: "components/esp_event/Kconfig ESP_EVENT_POST_FROM_IRAM_ISR；ram-usage.rst IRAM 优化"
+
+- id: spi_master_isr_iram
+  symbol: CONFIG_SPI_MASTER_ISR_IN_IRAM
+  priority: 推荐
+  module: SPI
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "关闭后，写 flash 时 SPI master 中断可能无法运行，事务间隔变长。"
+  source: "components/esp_driver_spi/Kconfig SPI_MASTER_ISR_IN_IRAM；ram-usage.rst IRAM 优化"
+
+- id: spi_slave_isr_iram
+  symbol: CONFIG_SPI_SLAVE_ISR_IN_IRAM
+  priority: 推荐
+  module: SPI
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "关闭后，写 flash 时 SPI slave 中断可能无法运行。"
+  source: "components/esp_driver_spi/Kconfig SPI_SLAVE_ISR_IN_IRAM；ram-usage.rst IRAM 优化"
+
+- id: libc_locks_iram
+  symbol: CONFIG_LIBC_LOCKS_PLACE_IN_IRAM
+  priority: 推荐
+  module: libc
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "关闭后，缓存禁用时的 IRAM 中断不能调用 libc 锁。"
+  source: "components/newlib/Kconfig LIBC_LOCKS_PLACE_IN_IRAM；ram-usage.rst IRAM 优化"
+
+- id: heap_in_flash
+  symbol: CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH
+  priority: 推荐
+  module: 堆
+  when: {equals: "n"}
+  suggest: "y"
+  memory: IRAM
+  impact: "堆函数改放 flash。缓存禁用的中断里不能调用 esp_heap_caps.h 或 esp_heap_trace.h。CONFIG_SPI_MASTER_ISR_IN_IRAM 开着时要先关掉它，这两项不能同时打开。"
+  source: "components/heap/Kconfig HEAP_PLACE_FUNCTION_INTO_FLASH；ram-usage.rst IRAM 优化"
+
+- id: spi_flash_rom
+  symbol: CONFIG_SPI_FLASH_ROM_IMPL
+  priority: 推荐
+  module: SPI Flash
+  when: {equals: "n"}
+  suggest: "y"
+  memory: IRAM
+  impact: "改用 ROM 里的 esp_flash，空闲 IRAM 增加，但失去部分 flash 功能和新型号支持。C3、S3 上不能再用 SPI_FLASH_AUTO_SUSPEND。"
+  source: "components/spi_flash/Kconfig SPI_FLASH_ROM_IMPL；ram-usage.rst IRAM 优化"
+
+- id: ringbuf_isr_flash
+  symbol: CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH
+  priority: 推荐
+  module: ringbuf
+  when: {equals: "n"}
+  suggest: "y"
+  unless: [CONFIG_UART_ISR_IN_IRAM]
+  memory: IRAM
+  impact: "ISR ringbuf 改放 flash。缓存禁用时，以及 IRAM 中断上下文里，不能再调用。已打开 CONFIG_UART_ISR_IN_IRAM 时不要打开。"
+  source: "components/esp_ringbuf/Kconfig RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH；ram-usage.rst IRAM 优化"
+
+- id: wifi_softap
+  symbol: CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+  priority: 按需
+  module: Wi-Fi
+  when: {equals: "y"}
+  suggest: "n"
+  memory: 堆
+  impact: "不用 SoftAP 时可以关闭，固件体积会下降。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_SOFTAP_SUPPORT"
+
+- id: wifi_enterprise
+  symbol: CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT
+  priority: 按需
+  module: Wi-Fi
+  when: {equals: "y"}
+  suggest: "n"
+  memory: 堆
+  impact: "不用企业级认证时可以关闭。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_ENTERPRISE_SUPPORT"
+
+- id: wifi_wpa3
+  symbol: CONFIG_ESP_WIFI_ENABLE_WPA3_SAE
+  priority: 按需
+  module: Wi-Fi
+  when: {equals: "y"}
+  suggest: "n"
+  memory: 堆
+  impact: "不用 WPA3-Personal 时可以关闭。打开它会选上 ESP_WIFI_MBEDTLS_CRYPTO。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_ENABLE_WPA3_SAE"
+
+# 下面这些项按文档收录。scope.chips 对不上 CONFIG_IDF_TARGET，或 sdkconfig 里没有该符号，就忽略。
+
+- id: wifi_slp_iram
+  symbol: CONFIG_ESP_WIFI_SLP_IRAM_OPT
+  priority: 推荐
+  module: Wi-Fi
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  saving:
+    min_bytes: 7475
+    note: "Kconfig：已经打开 ESP_WIFI_IRAM_OPT 时，这项再占 7.3KB IRAM"
+  impact: "休眠时的 TBTT 和收 beacon 放在 IRAM。关掉后休眠唤醒路径变慢。它会选上 CONFIG_ESP_PHY_IRAM_OPT。"
+  source: "components/esp_wifi/Kconfig ESP_WIFI_SLP_IRAM_OPT"
+
+- id: spi_flash_rom_patch
+  symbol: CONFIG_SPI_FLASH_ROM_DRIVER_PATCH
+  priority: 谨慎
+  module: SPI Flash
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "关掉 ROM flash 驱动补丁。写 ESP32-D2WD、主 flash 不在默认引脚、或 ISSI flash 时不能关。"
+  source: "components/spi_flash/Kconfig SPI_FLASH_ROM_DRIVER_PATCH；ram-usage.rst IRAM 优化"
+
+- id: esp32_rev_min_psram
+  symbol: CONFIG_ESP32_REV_MIN
+  priority: 谨慎
+  module: 系统
+  when: {below: 3}
+  suggest: 3
+  scope:
+    chips: [esp32]
+    requires: [CONFIG_SPIRAM]
+  memory: IRAM
+  saving:
+    min_bytes: 10240
+    note: "文档：rev.3 且使用 PSRAM 时，禁用 PSRAM 错误处理，节省 10 KB 乃至更多"
+  impact: "最低芯片版本提到 ECO3。更早的 ESP32 不能再启动。打开 PSRAM 时才会省下这段 IRAM。"
+  source: "ram-usage.rst IRAM 优化；components/esp_hw_support/port/esp32/Kconfig.hw_support ESP32_REV_MIN"
+
+- id: esp32_iram_8bit
+  symbol: CONFIG_ESP32_IRAM_AS_8BIT_ACCESSIBLE_MEMORY
+  priority: 按需
+  module: 系统
+  when: {equals: "n"}
+  suggest: "y"
+  scope:
+    chips: [esp32]
+    requires: [CONFIG_ESP_SYSTEM_SINGLE_CORE_MODE]
+  memory: IRAM
+  impact: "单核时把 IRAM 当作可按字节访问的数据区。不能拿来做任务栈。不对齐访问最多多 167 个 CPU 周期。"
+  source: "components/esp_system/port/soc/esp32/Kconfig.memory ESP32_IRAM_AS_8BIT_ACCESSIBLE_MEMORY；ram-usage.rst"
+
+- id: esp32_sram1_as_iram
+  symbol: CONFIG_ESP_SYSTEM_ESP32_SRAM1_REGION_AS_IRAM
+  priority: 谨慎
+  module: 系统
+  when: {equals: "n"}
+  suggest: "y"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "把 SRAM1 的一部分从 DRAM 改作 IRAM。和旧的二级引导加载程序一起用，或先 OTA 再换引导程序，应用可能起不来，更新前要实测。"
+  source: "ram-usage.rst SRAM1"
+
+- id: btdm_ble_max_conn
+  symbol: CONFIG_BTDM_CTRL_BLE_MAX_CONN
+  priority: 按需
+  module: 蓝牙
+  when: {above: 1}
+  suggest: 1
+  scope:
+    chips: [esp32]
+  memory: DRAM
+  saving:
+    per_unit: 1024
+    note: "Kconfig：每条连接 1KB 静态 DRAM"
+  impact: "按实际 BLE 连接数减小。控制器打开期间这些 DRAM 一直占用。不要低于要用的连接数。"
+  source: "components/bt/controller/esp32/Kconfig.in BTDM_CTRL_BLE_MAX_CONN；ram-usage.rst"
+
+- id: btdm_bredr_max_conn
+  symbol: CONFIG_BTDM_CTRL_BR_EDR_MAX_ACL_CONN
+  priority: 按需
+  module: 蓝牙
+  when: {above: 1}
+  suggest: 1
+  scope:
+    chips: [esp32]
+  memory: DRAM
+  saving:
+    per_unit: 1229
+    note: "Kconfig：每条连接 1.2 KB DRAM"
+  impact: "按实际 BR/EDR ACL 连接数减小。控制器打开期间这些 DRAM 一直占用。不要低于要用的连接数。"
+  source: "components/bt/controller/esp32/Kconfig.in BTDM_CTRL_BR_EDR_MAX_ACL_CONN；ram-usage.rst"
+
+- id: bt_ble_dynamic_env
+  symbol: CONFIG_BT_BLE_DYNAMIC_ENV_MEMORY
+  priority: 按需
+  module: 蓝牙
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  impact: "蓝牙环境改为动态分配。空闲时少占，峰值不一定下降。"
+  source: "components/bt/host/bluedroid/Kconfig.in BT_BLE_DYNAMIC_ENV_MEMORY；ram-usage.rst"
+
+- id: openthread_msgpool_psram
+  symbol: CONFIG_OPENTHREAD_PLATFORM_MSGPOOL_MANAGEMENT
+  priority: 按需
+  module: OpenThread
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  impact: "OpenThread 消息池改从 PSRAM 分配，少占内部 RAM。需要有外部 RAM。"
+  source: "components/openthread/Kconfig OPENTHREAD_PLATFORM_MSGPOOL_MANAGEMENT；ram-usage.rst"
+
+- id: hal_assertion_disable
+  symbol: CONFIG_HAL_ASSERTION_DISABLE
+  priority: 谨慎
+  module: HAL
+  when: {equals: "n"}
+  suggest: "y"
+  memory: IRAM
+  impact: "关掉 HAL 断言。断言不再检查，断言相关代码不再占 IRAM。级别不能高于系统断言。"
+  source: "components/hal/Kconfig HAL_ASSERTION_DISABLE；ram-usage.rst"
+
+- id: spi_flash_auto_suspend
+  symbol: CONFIG_SPI_FLASH_AUTO_SUSPEND
+  priority: 按需
+  module: FLASH SUSPEND
+  first: true
+  section_note: "此配置需要所用 flash 支持挂起。使能 CONFIG_SPI_FLASH_AUTO_SUSPEND 之前请先联系乐鑫。"
+  when: {equals: "n"}
+  suggest: "y"
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
+  memory: IRAM
+  impact: "下面这些配置都要先打开此项才能改。打开后长时间擦写可以暂停，flash 访问不必关缓存。擦写期间有延迟。与 CONFIG_SPI_FLASH_ROM_IMPL 互斥。"
+  source: "components/spi_flash/Kconfig SPI_FLASH_AUTO_SUSPEND；ram-usage.rst flash 暂停"
+
+- id: spi_flash_in_iram
+  symbol: CONFIG_SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM
+  priority: 按需
+  module: FLASH SUSPEND
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  saving:
+    max_bytes: 10240
+    note: "Kconfig：save almost 10KB of IRAM depending on which functions are used"
+  impact: "spi_flash 操作函数改放 flash，执行时间变长。未开挂起时关掉会崩溃。"
+  source: "components/spi_flash/Kconfig SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM；spi_flash/index.rst flash 驱动的内部存储优化"
+
+- id: freertos_isr_in_flash
+  symbol: CONFIG_FREERTOS_PLACE_ISR_FUNCTIONS_INTO_FLASH
+  priority: 按需
+  module: FLASH SUSPEND
+  when: {equals: "n"}
+  suggest: "y"
+  memory: IRAM
+  impact: "可能在 ISR 里调用的 FreeRTOS 函数也放进 flash，再省一段 IRAM。v5.5 还要求先打开 CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH。"
+  source: "components/freertos/Kconfig FREERTOS_PLACE_ISR_FUNCTIONS_INTO_FLASH"
+
+- id: esp_system_in_iram
+  symbol: CONFIG_ESP_SYSTEM_IN_IRAM
+  priority: 按需
+  module: FLASH SUSPEND
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "系统启动、时间、重启、跨核、中断看门狗等改放 flash。擦写期间这些函数会赶上 flash 挂起的延迟。"
+  source: "components/esp_system/Kconfig ESP_SYSTEM_IN_IRAM"
+
+- id: esp_timer_in_iram
+  symbol: CONFIG_ESP_TIMER_IN_IRAM
+  priority: 按需
+  module: FLASH SUSPEND
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "esp_timer 函数改放 flash。擦写期间定时器回调会赶上 flash 挂起的延迟。"
+  source: "components/esp_timer/Kconfig ESP_TIMER_IN_IRAM"
+
+- id: esp_intr_in_iram
+  symbol: CONFIG_ESP_INTR_IN_IRAM
+  priority: 按需
+  module: FLASH SUSPEND
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "esp_intr_alloc 改放 flash。擦写期间分配中断会赶上 flash 挂起的延迟。"
+  source: "components/esp_hw_support/Kconfig ESP_INTR_IN_IRAM"
+
+- id: libc_misc_in_iram
+  symbol: CONFIG_LIBC_MISC_IN_IRAM
+  priority: 按需
+  module: FLASH SUSPEND
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "abort、assert、stdatomic 改放 flash。擦写期间调用这些函数会赶上 flash 挂起的延迟。"
+  source: "components/newlib/Kconfig LIBC_MISC_IN_IRAM"
+
+- id: log_in_iram
+  symbol: CONFIG_LOG_IN_IRAM
+  priority: 按需
+  module: FLASH SUSPEND
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "日志函数改放 flash。这项会选上 CONFIG_ESP_ROM_PRINT_IN_IRAM，要一起关。擦写期间打印会赶上 flash 挂起的延迟。"
+  source: "components/log/Kconfig LOG_IN_IRAM"
+
+- id: esp_rom_print_in_iram
+  symbol: CONFIG_ESP_ROM_PRINT_IN_IRAM
+  priority: 按需
+  module: FLASH SUSPEND
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "ROM 打印函数改放 flash。CONFIG_LOG_IN_IRAM 开着时这项会被选上，需要先关掉日志进 IRAM。"
+  source: "components/esp_rom/Kconfig ESP_ROM_PRINT_IN_IRAM"
+
+- id: eth_rx_buffers
+  symbol: CONFIG_ETH_DMA_RX_BUFFER_NUM
+  priority: 按需
+  module: 以太网
+  when: {above: 10}
+  suggest: 10
+  scope:
+    chips: [esp32]
+  memory: DRAM
+  saving:
+    per_unit_from: CONFIG_ETH_DMA_BUFFER_SIZE
+    note: "每个 DMA 缓冲的大小是 CONFIG_ETH_DMA_BUFFER_SIZE。ESP32 默认 10 个"
+  impact: "减少以太网 DMA 接收缓冲。个数少了吞吐会下降。ESP32-P4 的默认个数不同，不套用这条。"
+  source: "components/esp_eth/Kconfig ETH_DMA_RX_BUFFER_NUM；ram-usage.rst"
+
+- id: eth_tx_buffers
+  symbol: CONFIG_ETH_DMA_TX_BUFFER_NUM
+  priority: 按需
+  module: 以太网
+  when: {above: 10}
+  suggest: 10
+  scope:
+    chips: [esp32, esp32p4]
+  memory: DRAM
+  saving:
+    per_unit_from: CONFIG_ETH_DMA_BUFFER_SIZE
+    note: "每个 DMA 缓冲的大小是 CONFIG_ETH_DMA_BUFFER_SIZE。默认 10 个"
+  impact: "减少以太网 DMA 发送缓冲。个数少了吞吐会下降。"
+  source: "components/esp_eth/Kconfig ETH_DMA_TX_BUFFER_NUM；ram-usage.rst"
+
+- id: s2_icache_16k
+  symbol: CONFIG_ESP32S2_INSTRUCTION_CACHE_16KB
+  priority: 按需
+  module: 缓存
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32s2]
+  memory: 堆
+  saving:
+    about_bytes: 8192
+    note: "Kconfig：用 8KB 而不是 16KB 时，另外 8KB 进入堆"
+  impact: "指令缓存改回 8KB。缓存变小，未命中会变多。"
+  source: "components/esp_system/port/soc/esp32s2/Kconfig.cache"
+
+- id: s2_dcache_16k
+  symbol: CONFIG_ESP32S2_DATA_CACHE_16KB
+  priority: 按需
+  module: 缓存
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32s2]
+  memory: 堆
+  saving:
+    about_bytes: 8192
+    note: "Kconfig：用 8KB 而不是 16KB 时，另外 8KB 进入堆"
+  impact: "数据缓存从 16KB 降到 8KB。缓存变小，未命中会变多。"
+  source: "components/esp_system/port/soc/esp32s2/Kconfig.cache"
+
+- id: s3_icache_32k
+  symbol: CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB
+  priority: 按需
+  module: 缓存
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32s3]
+  memory: 堆
+  saving:
+    about_bytes: 16384
+    note: "Kconfig：用 16KB 而不是 32KB 时，另外 16KB 由堆管理"
+  impact: "指令缓存改回 16KB。缓存变小，未命中会变多。"
+  source: "components/esp_system/port/soc/esp32s3/Kconfig.cache"
+
+- id: s3_dcache_64k
+  symbol: CONFIG_ESP32S3_DATA_CACHE_64KB
+  priority: 按需
+  module: 缓存
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32s3]
+  memory: 堆
+  saving:
+    about_bytes: 32768
+    note: "Kconfig：用 32KB 而不是 64KB 时，另外 32KB 进入堆"
+  impact: "数据缓存从 64KB 降到 32KB。缓存变小，未命中会变多。"
+  source: "components/esp_system/port/soc/esp32s3/Kconfig.cache"
+
+- id: p4_l2_256k
+  symbol: CONFIG_CACHE_L2_CACHE_256KB
+  priority: 按需
+  module: 缓存
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32p4]
+  memory: 堆
+  saving:
+    about_bytes: 131072
+    note: "相对默认 128KB，256KB 多占 128KB"
+  impact: "L2 缓存改回 128KB。缓存变小，未命中会变多。"
+  source: "components/esp_system/port/soc/esp32p4/Kconfig.cache CACHE_L2_CACHE_SIZE"
+
+- id: p4_l2_512k
+  symbol: CONFIG_CACHE_L2_CACHE_512KB
+  priority: 按需
+  module: 缓存
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32p4]
+  memory: 堆
+  saving:
+    about_bytes: 393216
+    note: "相对默认 128KB，512KB 多占 384KB"
+  impact: "L2 缓存改回 128KB。缓存变小，未命中会变多。512KB 时缓存行默认也是 128 字节。"
+  source: "components/esp_system/port/soc/esp32p4/Kconfig.cache CACHE_L2_CACHE_SIZE"
+
+- id: spiram_libjmp
+  symbol: CONFIG_SPIRAM_CACHE_LIBJMP_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "longjmp 和 setjmp 改放 flash。缓存禁用时不能调用。出现这项是因为 ECO3 及更早打开了 PSRAM 缓存解决方法。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"
+
+- id: spiram_libmath
+  symbol: CONFIG_SPIRAM_CACHE_LIBMATH_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "abs、div、labs、ldiv、quorem、fpclassify、nan 改放 flash。缓存禁用时不能调用。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"
+
+- id: spiram_libnumparser
+  symbol: CONFIG_SPIRAM_CACHE_LIBNUMPARSER_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "utoa、itoa、atoi、atol、strtol、strtoul 改放 flash。缓存禁用时不能调用。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"
+
+- id: spiram_libio
+  symbol: CONFIG_SPIRAM_CACHE_LIBIO_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "wcrtomb、fvwrite、wbuf、wsetup、fputwc、wctomb_r、ungetc、makebuf、fflush、refill、sccl 改放 flash。缓存禁用时不能调用。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"
+
+- id: spiram_libtime
+  symbol: CONFIG_SPIRAM_CACHE_LIBTIME_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "asctime、ctime、localtime、gmtime、strftime、mktime、tzset、time、strptime 等改放 flash。缓存禁用时不能调用。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"
+
+- id: spiram_libchar
+  symbol: CONFIG_SPIRAM_CACHE_LIBCHAR_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "ctype、toupper、tolower 以及 isalnum 一类判断函数改放 flash。缓存禁用时不能调用。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"
+
+- id: spiram_libmem
+  symbol: CONFIG_SPIRAM_CACHE_LIBMEM_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "memccpy、memchr、memmove、memrchr 改放 flash。缓存禁用时不能调用。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"
+
+- id: spiram_libstr
+  symbol: CONFIG_SPIRAM_CACHE_LIBSTR_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "strcasecmp、strchr、strcpy、strdup、strlen、strstr、strtok_r 等字符串函数改放 flash。缓存禁用时不能调用。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"
+
+- id: spiram_librand
+  symbol: CONFIG_SPIRAM_CACHE_LIBRAND_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "srand、rand、rand_r 改放 flash。缓存禁用时不能调用。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"
+
+- id: spiram_libenv
+  symbol: CONFIG_SPIRAM_CACHE_LIBENV_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "environ、envlock、getenv_r 改放 flash。缓存禁用时不能调用。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"
+
+- id: spiram_libfile
+  symbol: CONFIG_SPIRAM_CACHE_LIBFILE_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "open、close、read、write、fclose、sbrk 等文件函数改放 flash。缓存禁用时不能调用。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"
+
+- id: spiram_libmisc
+  symbol: CONFIG_SPIRAM_CACHE_LIBMISC_IN_IRAM
+  priority: 推荐
+  module: PSRAM
+  when: {equals: "y"}
+  suggest: "n"
+  scope:
+    chips: [esp32]
+  memory: IRAM
+  impact: "raise 和 system 改放 flash。缓存禁用时不能调用。"
+  source: "ram-usage.rst 在 flash 中放置 C 语言库函数"

@@ -1,0 +1,24 @@
+# v5.5.x 专用。5.5.3 与 5.5.4 使用这一份。
+
+- id: freertos_place_in_flash
+  symbol: CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH
+  priority: 推荐
+  module: FreeRTOS
+  when: {equals: "n"}
+  suggest: "y"
+  memory: IRAM
+  saving:
+    max_bytes: 8192
+    note: "Kconfig：saves up to 8KB of IRAM depending on which functions are used"
+  impact: "非 ISR 的 FreeRTOS 函数改放 flash。不要在缓存禁用时调用它们。v6.1 已去掉这个选项。"
+  source: "components/freertos/Kconfig FREERTOS_PLACE_FUNCTIONS_INTO_FLASH；ram-usage.rst IRAM 优化"
+
+- id: ringbuf_place_in_flash
+  symbol: CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH
+  priority: 推荐
+  module: ringbuf
+  when: {equals: "n"}
+  suggest: "y"
+  memory: IRAM
+  impact: "非 ISR 的 ringbuf 函数改放 flash。缓存禁用时不能调用。v6.1 改成了 CONFIG_RINGBUF_IN_IRAM，极性相反。"
+  source: "components/esp_ringbuf/Kconfig RINGBUF_PLACE_FUNCTIONS_INTO_FLASH；ram-usage.rst IRAM 优化"
