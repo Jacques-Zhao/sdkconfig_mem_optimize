@@ -1,11 +1,11 @@
-# 5.5 与 6.1 共用。字节数只写 Kconfig help、esp_task.h 或文档里有的数。
+# 5.5 与 6.1 共用。字节数来自 Kconfig help、文档，或 esp32c5 工程 ble_https_lightsleep_coex_demo（IDF v5.5.6）的实测。
+# 该芯片的 IRAM 在 idf.py size 里记为 HP SRAM .text。实测数字是这一行的差值。
 # 系列文件按 id 覆盖本文件。
 #
 # 每条规则都写进这里，不按某个工程会不会用到来取舍。
 # scope.chips 是适用芯片，对照 sdkconfig 的 CONFIG_IDF_TARGET。
 # 不写 chips 表示所有芯片。芯片不对，或 sdkconfig 里根本没有这个符号，就忽略。
 # priority 取 推荐、按需、谨慎。按需再写 module，报告按模块分表。
-
 - id: bt_release_iram
   symbol: CONFIG_BT_RELEASE_IRAM
   priority: 谨慎
@@ -29,8 +29,8 @@
   suggest: "n"
   memory: IRAM
   saving:
-    min_bytes: 17408
-    note: "Kconfig：more than 17Kbytes"
+    about_bytes: 10564
+    note: "Kconfig：more than 17Kbytes。实测 10564。当时 ESP_WIFI_IRAM_OPT 关闭"
   impact: "Wi-Fi 接收性能下降。"
   source: "components/esp_wifi/Kconfig ESP_WIFI_RX_IRAM_OPT；ram-usage.rst IRAM 优化"
 
@@ -55,8 +55,8 @@
   suggest: "n"
   memory: IRAM
   saving:
-    min_bytes: 10240
-    note: "Kconfig：more than 10Kbytes"
+    about_bytes: 8398
+    note: "Kconfig：more than 10Kbytes。实测 8398。当时 RX 与 SLP 关闭、EXTRA 打开"
   impact: "Wi-Fi 吞吐下降。"
   source: "components/esp_wifi/Kconfig ESP_WIFI_IRAM_OPT；ram-usage.rst IRAM 优化"
 
@@ -68,8 +68,8 @@
   suggest: "n"
   memory: IRAM
   saving:
-    min_bytes: 5120
-    note: "Kconfig：more than 5Kbytes"
+    about_bytes: 2126
+    note: "Kconfig：more than 5Kbytes。实测 2126。当时 ESP_WIFI_IRAM_OPT 关闭，这是关掉 EXTRA 的增量"
   impact: "Wi-Fi 吞吐下降。"
   source: "components/esp_wifi/Kconfig ESP_WIFI_EXTRA_IRAM_OPT"
 
@@ -118,14 +118,26 @@
   symbol: CONFIG_LIBC_NEWLIB_NANO_FORMAT
   priority: 按需
   module: libc
+  first: true
   when: {equals: "n"}
   suggest: "y"
   memory: 栈
   saving:
     about_bytes: 512
     note: "esp_task.h 的 TASK_EXTRA_STACK_SIZE。未打开时每个相关系统任务多 512 字节。main 会加上，其余任务是否创建取决于功能，这里不乘任务数"
-  impact: "printf/scanf 不支持 64 位整数和 C99 格式。系统任务栈可以少这 512 字节；还能再减多少要看栈水位。"
-  source: "components/esp_system/include/esp_task.h；components/newlib/Kconfig LIBC_NEWLIB_NANO_FORMAT；ram-usage.rst 减少栈内存大小"
+  impact: "优先打开。printf/scanf 改用 Newlib nano 格式，调用这些函数的任务少占栈。不支持 64 位整数和 C99 格式。ROM 里已有 nano 版时，这部分函数不进二进制，体积通常少 25KB 到 50KB。系统任务因此少 512 字节额外栈。"
+  source: "components/newlib/Kconfig LIBC_NEWLIB_NANO_FORMAT；docs size.rst Newlib Nano 格式化；esp_task.h TASK_EXTRA_STACK_SIZE"
+
+- id: libc_picolibc
+  symbol: CONFIG_LIBC_PICOLIBC
+  priority: 按需
+  module: libc
+  when: {equals: "n"}
+  suggest: "y"
+  requires: [CONFIG_LIBC_NEWLIB]
+  memory: 栈
+  impact: "也可以改用 Picolibc 替换 Newlib。它的 printf 更精简，调用 printf 的任务栈明显下降，二进制最多约少 30KB。与 CONFIG_LIBC_NEWLIB 互斥，打开后 Newlib 和 CONFIG_LIBC_NEWLIB_NANO_FORMAT 都不再可用。直接访问 Newlib struct _reent 的库可能踩栈。"
+  source: "components/newlib/Kconfig LIBC_PICOLIBC；docs size.rst 使用 Picolibc 替代 Newlib；ram-usage.rst 减少栈内存大小"
 
 - id: wifi_static_rx
   symbol: CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM
@@ -280,8 +292,8 @@
   suggest: "n"
   memory: IRAM
   saving:
-    about_bytes: 10240
-    note: "Kconfig：about 10KB IRAM"
+    about_bytes: 14752
+    note: "Kconfig：about 10KB IRAM。实测 14752"
   impact: "关掉后 lwIP 收发相关函数放回 flash，单核 UDP/TCP 吞吐下降，双核帮助不大。"
   source: "components/lwip/Kconfig LWIP_IRAM_OPTIMIZATION；wifi.rst 如何提高 Wi-Fi 性能"
 
@@ -293,8 +305,8 @@
   suggest: "n"
   memory: IRAM
   saving:
-    about_bytes: 17408
-    note: "Kconfig：about 17KB IRAM"
+    about_bytes: 18844
+    note: "Kconfig：about 17KB IRAM。实测 18844"
   impact: "关掉后 TCP 相关函数放回 flash，TCP 吞吐下降。"
   source: "components/lwip/Kconfig LWIP_EXTRA_IRAM_OPTIMIZATION"
 
@@ -439,7 +451,7 @@
 
 - id: mbedtls_dynamic_buffer
   symbol: CONFIG_MBEDTLS_DYNAMIC_BUFFER
-  priority: 按需
+  priority: 推荐
   module: mbedTLS
   when: {equals: "n"}
   suggest: "y"
@@ -500,26 +512,6 @@
   impact: "关闭后不能从放在 IRAM 里的中断处理函数投递 esp_event。"
   source: "components/esp_event/Kconfig ESP_EVENT_POST_FROM_IRAM_ISR；ram-usage.rst IRAM 优化"
 
-- id: spi_master_isr_iram
-  symbol: CONFIG_SPI_MASTER_ISR_IN_IRAM
-  priority: 推荐
-  module: SPI
-  when: {equals: "y"}
-  suggest: "n"
-  memory: IRAM
-  impact: "关闭后，写 flash 时 SPI master 中断可能无法运行，事务间隔变长。"
-  source: "components/esp_driver_spi/Kconfig SPI_MASTER_ISR_IN_IRAM；ram-usage.rst IRAM 优化"
-
-- id: spi_slave_isr_iram
-  symbol: CONFIG_SPI_SLAVE_ISR_IN_IRAM
-  priority: 推荐
-  module: SPI
-  when: {equals: "y"}
-  suggest: "n"
-  memory: IRAM
-  impact: "关闭后，写 flash 时 SPI slave 中断可能无法运行。"
-  source: "components/esp_driver_spi/Kconfig SPI_SLAVE_ISR_IN_IRAM；ram-usage.rst IRAM 优化"
-
 - id: libc_locks_iram
   symbol: CONFIG_LIBC_LOCKS_PLACE_IN_IRAM
   priority: 推荐
@@ -527,6 +519,9 @@
   when: {equals: "y"}
   suggest: "n"
   memory: IRAM
+  saving:
+    about_bytes: 984
+    note: "实测 984"
   impact: "关闭后，缓存禁用时的 IRAM 中断不能调用 libc 锁。"
   source: "components/newlib/Kconfig LIBC_LOCKS_PLACE_IN_IRAM；ram-usage.rst IRAM 优化"
 
@@ -537,6 +532,9 @@
   when: {equals: "n"}
   suggest: "y"
   memory: IRAM
+  saving:
+    about_bytes: 1712
+    note: "实测 1712"
   impact: "堆函数改放 flash。缓存禁用的中断里不能调用 esp_heap_caps.h 或 esp_heap_trace.h。CONFIG_SPI_MASTER_ISR_IN_IRAM 开着时要先关掉它，这两项不能同时打开。"
   source: "components/heap/Kconfig HEAP_PLACE_FUNCTION_INTO_FLASH；ram-usage.rst IRAM 优化"
 
@@ -547,6 +545,9 @@
   when: {equals: "n"}
   suggest: "y"
   memory: IRAM
+  saving:
+    about_bytes: 10564
+    note: "实测关掉 ROM 实现后 HP SRAM .text 增加 10564，即改用 ROM 省下的 IRAM"
   impact: "改用 ROM 里的 esp_flash，空闲 IRAM 增加，但失去部分 flash 功能和新型号支持。C3、S3 上不能再用 SPI_FLASH_AUTO_SUSPEND。"
   source: "components/spi_flash/Kconfig SPI_FLASH_ROM_IMPL；ram-usage.rst IRAM 优化"
 
@@ -558,6 +559,9 @@
   suggest: "y"
   unless: [CONFIG_UART_ISR_IN_IRAM]
   memory: IRAM
+  saving:
+    about_bytes: 288
+    note: "实测 288"
   impact: "ISR ringbuf 改放 flash。缓存禁用时，以及 IRAM 中断上下文里，不能再调用。已打开 CONFIG_UART_ISR_IN_IRAM 时不要打开。"
   source: "components/esp_ringbuf/Kconfig RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH；ram-usage.rst IRAM 优化"
 
@@ -601,9 +605,9 @@
   suggest: "n"
   memory: IRAM
   saving:
-    min_bytes: 7475
-    note: "Kconfig：已经打开 ESP_WIFI_IRAM_OPT 时，这项再占 7.3KB IRAM"
-  impact: "休眠时的 TBTT 和收 beacon 放在 IRAM。关掉后休眠唤醒路径变慢。它会选上 CONFIG_ESP_PHY_IRAM_OPT。"
+    about_bytes: 9992
+    note: "Kconfig：WIFI_IRAM 已开时再占 7.3KB，RX 已开时再占 1.3KB，两者都关时再占 7.4KB。实测两者都关、且 PM_SLEEP_FUNC_IN_IRAM 已经打开时，本项再占 9992。打开本项还会选上 PM_SLEEP_FUNC_IN_IRAM（带上 PM_SLP_IRAM_OPT、PM_RTOS_IDLE_OPT），那部分另占 9986，关掉本项不会自动关掉它们"
+  impact: "休眠时的 TBTT 和收 beacon 放在 IRAM。关掉后休眠唤醒路径变慢。它会选上 CONFIG_PM_SLEEP_FUNC_IN_IRAM、CONFIG_PM_SLP_DEFAULT_PARAMS_OPT、CONFIG_ESP_PERIPH_CTRL_FUNC_IN_IRAM 和 CONFIG_ESP_PHY_IRAM_OPT。关掉本项不会自动关掉这些被选上的项。本工程里 PM_SLEEP_FUNC_IN_IRAM 及其连带项另占 9986 字节。"
   source: "components/esp_wifi/Kconfig ESP_WIFI_SLP_IRAM_OPT"
 
 - id: spi_flash_rom_patch
@@ -738,12 +742,15 @@
   symbol: CONFIG_SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM
   priority: 按需
   module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
   when: {equals: "y"}
   suggest: "n"
   memory: IRAM
   saving:
-    max_bytes: 10240
-    note: "Kconfig：save almost 10KB of IRAM depending on which functions are used"
+    about_bytes: 13236
+    note: "Kconfig：save almost 10KB of IRAM depending on which functions are used。实测 13236。先关掉 ROM_IMPL 并打开 AUTO_SUSPEND，再关掉本项"
   impact: "spi_flash 操作函数改放 flash，执行时间变长。未开挂起时关掉会崩溃。"
   source: "components/spi_flash/Kconfig SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM；spi_flash/index.rst flash 驱动的内部存储优化"
 
@@ -751,9 +758,15 @@
   symbol: CONFIG_FREERTOS_PLACE_ISR_FUNCTIONS_INTO_FLASH
   priority: 按需
   module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
   when: {equals: "n"}
   suggest: "y"
   memory: IRAM
+  saving:
+    about_bytes: 2234
+    note: "实测 2234。AUTO_SUSPEND 与 FREERTOS_PLACE_FUNCTIONS_INTO_FLASH 都已打开"
   impact: "可能在 ISR 里调用的 FreeRTOS 函数也放进 flash，再省一段 IRAM。v5.5 还要求先打开 CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH。"
   source: "components/freertos/Kconfig FREERTOS_PLACE_ISR_FUNCTIONS_INTO_FLASH"
 
@@ -761,9 +774,15 @@
   symbol: CONFIG_ESP_SYSTEM_IN_IRAM
   priority: 按需
   module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
   when: {equals: "y"}
   suggest: "n"
   memory: IRAM
+  saving:
+    about_bytes: 598
+    note: "实测 598。已打开 AUTO_SUSPEND"
   impact: "系统启动、时间、重启、跨核、中断看门狗等改放 flash。擦写期间这些函数会赶上 flash 挂起的延迟。"
   source: "components/esp_system/Kconfig ESP_SYSTEM_IN_IRAM"
 
@@ -771,9 +790,15 @@
   symbol: CONFIG_ESP_TIMER_IN_IRAM
   priority: 按需
   module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
   when: {equals: "y"}
   suggest: "n"
   memory: IRAM
+  saving:
+    about_bytes: 1732
+    note: "实测 1732。已打开 AUTO_SUSPEND"
   impact: "esp_timer 函数改放 flash。擦写期间定时器回调会赶上 flash 挂起的延迟。"
   source: "components/esp_timer/Kconfig ESP_TIMER_IN_IRAM"
 
@@ -781,9 +806,15 @@
   symbol: CONFIG_ESP_INTR_IN_IRAM
   priority: 按需
   module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
   when: {equals: "y"}
   suggest: "n"
   memory: IRAM
+  saving:
+    about_bytes: 752
+    note: "实测 752。已打开 AUTO_SUSPEND"
   impact: "esp_intr_alloc 改放 flash。擦写期间分配中断会赶上 flash 挂起的延迟。"
   source: "components/esp_hw_support/Kconfig ESP_INTR_IN_IRAM"
 
@@ -791,9 +822,15 @@
   symbol: CONFIG_LIBC_MISC_IN_IRAM
   priority: 按需
   module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
   when: {equals: "y"}
   suggest: "n"
   memory: IRAM
+  saving:
+    about_bytes: 270
+    note: "实测 270。已打开 AUTO_SUSPEND"
   impact: "abort、assert、stdatomic 改放 flash。擦写期间调用这些函数会赶上 flash 挂起的延迟。"
   source: "components/newlib/Kconfig LIBC_MISC_IN_IRAM"
 
@@ -801,9 +838,15 @@
   symbol: CONFIG_LOG_IN_IRAM
   priority: 按需
   module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
   when: {equals: "y"}
   suggest: "n"
   memory: IRAM
+  saving:
+    about_bytes: 340
+    note: "实测 340。ROM 打印仍留在 IRAM。已打开 AUTO_SUSPEND"
   impact: "日志函数改放 flash。这项会选上 CONFIG_ESP_ROM_PRINT_IN_IRAM，要一起关。擦写期间打印会赶上 flash 挂起的延迟。"
   source: "components/log/Kconfig LOG_IN_IRAM"
 
@@ -811,11 +854,116 @@
   symbol: CONFIG_ESP_ROM_PRINT_IN_IRAM
   priority: 按需
   module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
   when: {equals: "y"}
   suggest: "n"
   memory: IRAM
   impact: "ROM 打印函数改放 flash。CONFIG_LOG_IN_IRAM 开着时这项会被选上，需要先关掉日志进 IRAM。"
   source: "components/esp_rom/Kconfig ESP_ROM_PRINT_IN_IRAM"
+
+# 系统内部任务栈。文档默认偏大，只能按水位减小，这里不写目标字节数。
+
+- id: main_task_stack
+  symbol: CONFIG_ESP_MAIN_TASK_STACK_SIZE
+  priority: 按需
+  module: 任务栈
+  when: {above: 3583}
+  suggest: "减小"
+  memory: 栈
+  impact: "app_main 所在任务，默认 3584。先看高水位再减。过小会导致不可预期的崩溃。"
+  source: "components/esp_system/Kconfig ESP_MAIN_TASK_STACK_SIZE；ram-usage.rst 内部任务栈内存大小"
+
+- id: esp_timer_task_stack
+  symbol: CONFIG_ESP_TIMER_TASK_STACK_SIZE
+  priority: 按需
+  module: 任务栈
+  when: {above: 3583}
+  suggest: "减小"
+  memory: 栈
+  impact: "esp_timer 回调任务，默认 3584。先看高水位再减。过小会导致不可预期的崩溃。"
+  source: "components/esp_timer/Kconfig ESP_TIMER_TASK_STACK_SIZE；ram-usage.rst 内部任务栈内存大小"
+
+- id: freertos_timer_task_stack
+  symbol: CONFIG_FREERTOS_TIMER_TASK_STACK_DEPTH
+  priority: 按需
+  module: 任务栈
+  when: {above: 2047}
+  suggest: "减小"
+  memory: 栈
+  impact: "FreeRTOS 软件定时器任务，默认 2048。先看高水位再减。过小会导致不可预期的崩溃。"
+  source: "components/freertos/Kconfig FREERTOS_TIMER_TASK_STACK_DEPTH；ram-usage.rst 内部任务栈内存大小"
+
+- id: event_task_stack
+  symbol: CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE
+  priority: 按需
+  module: 任务栈
+  when: {above: 2303}
+  suggest: "减小"
+  memory: 栈
+  impact: "默认系统事件循环任务，默认 2304。先看高水位再减。过小会导致不可预期的崩溃。"
+  source: "components/esp_system/Kconfig ESP_SYSTEM_EVENT_TASK_STACK_SIZE；ram-usage.rst 内部任务栈内存大小"
+
+- id: tcpip_task_stack
+  symbol: CONFIG_LWIP_TCPIP_TASK_STACK_SIZE
+  priority: 按需
+  module: 任务栈
+  when: {above: 3071}
+  suggest: "减小"
+  memory: 栈
+  impact: "lwIP TCP/IP 任务，默认 3072。先看高水位再减。日志级别很高时栈会更深。"
+  source: "components/lwip/Kconfig LWIP_TCPIP_TASK_STACK_SIZE；ram-usage.rst 内部任务栈内存大小"
+
+- id: bt_btc_task_stack
+  symbol: CONFIG_BT_BTC_TASK_STACK_SIZE
+  priority: 按需
+  module: 任务栈
+  when: {above: 3071}
+  suggest: "减小"
+  memory: 栈
+  impact: "Bluedroid 事件回调任务，默认 3072。先看高水位再减。过小会导致不可预期的崩溃。"
+  source: "components/bt/host/bluedroid/Kconfig.in BT_BTC_TASK_STACK_SIZE；ram-usage.rst 内部任务栈内存大小"
+
+- id: bt_btu_task_stack
+  symbol: CONFIG_BT_BTU_TASK_STACK_SIZE
+  priority: 按需
+  module: 任务栈
+  when: {above: 4351}
+  suggest: "减小"
+  memory: 栈
+  impact: "Bluedroid Host 栈任务，默认 4352。先看高水位再减。过小会导致不可预期的崩溃。"
+  source: "components/bt/host/bluedroid/Kconfig.in BT_BTU_TASK_STACK_SIZE；ram-usage.rst 内部任务栈内存大小"
+
+- id: nimble_host_task_stack
+  symbol: CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE
+  priority: 按需
+  module: 任务栈
+  when: {above: 4095}
+  suggest: "减小"
+  memory: 栈
+  impact: "NimBLE Host 任务，默认 4096，开 BLE Mesh 时默认 5120。先看高水位再减。过小会导致不可预期的崩溃。"
+  source: "components/bt/host/nimble/Kconfig.in BT_NIMBLE_HOST_TASK_STACK_SIZE；ram-usage.rst 内部任务栈内存大小"
+
+- id: idle_task_stack
+  symbol: CONFIG_FREERTOS_IDLE_TASK_STACKSIZE
+  priority: 按需
+  module: 任务栈
+  when: {above: 1535}
+  suggest: "减小"
+  memory: 栈
+  impact: "空闲任务栈，默认 1536。先看高水位再减。过小会导致不可预期的崩溃。"
+  source: "components/freertos/Kconfig FREERTOS_IDLE_TASK_STACKSIZE；ram-usage.rst 内部任务栈内存大小"
+
+- id: mqtt_task_stack
+  symbol: CONFIG_MQTT_TASK_STACK_SIZE
+  priority: 按需
+  module: 任务栈
+  when: {above: 6143}
+  suggest: "减小"
+  memory: 栈
+  impact: "MQTT 任务，默认 6144。也可以用 esp_mqtt_client_config_t.task_stack 覆盖。先看高水位再减。"
+  source: "components/mqtt/esp-mqtt/Kconfig MQTT_TASK_STACK_SIZE；ram-usage.rst 内部任务栈内存大小"
 
 - id: eth_rx_buffers
   symbol: CONFIG_ETH_DMA_RX_BUFFER_NUM

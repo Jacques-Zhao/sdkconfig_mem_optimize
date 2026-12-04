@@ -140,8 +140,8 @@ class ReportTest(unittest.TestCase):
         self.assertLess(text.index('## 推荐优化'), text.index('## 按需优化'))
         self.assertLess(text.index('CONFIG_ESP_WIFI_RX_IRAM_OPT'), text.index('CONFIG_ESP_WIFI_SOFTAP_SUPPORT'))
         self.assertIn('### Wi-Fi', text)
-        self.assertIn('17408', text)
-        self.assertIn('以上', text)
+        self.assertIn('约 10564 字节', text)
+        self.assertNotIn('以上', text)
         self.assertNotIn('合计', text)
         self.assertNotIn('总共', text)
 
@@ -150,9 +150,12 @@ class ReportTest(unittest.TestCase):
             CONFIG_IDF_TARGET="esp32c5"
             # CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH is not set
             CONFIG_SPI_MASTER_ISR_IN_IRAM=y
+            CONFIG_SPI_SLAVE_ISR_IN_IRAM=y
         ''')))
         text = render_config(sdk)
         self.assertIn('CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH', text)
+        self.assertNotIn('| CONFIG_SPI_MASTER_ISR_IN_IRAM |', text)
+        self.assertNotIn('| CONFIG_SPI_SLAVE_ISR_IN_IRAM |', text)
         self.assertNotIn('没有给出', text)
 
     def test_absent_symbol_is_skipped(self) -> None:
@@ -204,7 +207,8 @@ class ReportTest(unittest.TestCase):
         self.assertIn('CONFIG_LWIP_TCP_ACCEPTMBOX_SIZE', text)
         self.assertIn('CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE', text)
         self.assertIn('4096', text)
-        self.assertIn('CONFIG_MBEDTLS_DYNAMIC_BUFFER', text)
+        self.assertLess(text.index('## 推荐优化'), text.index('| CONFIG_MBEDTLS_DYNAMIC_BUFFER |'))
+        self.assertLess(text.index('| CONFIG_MBEDTLS_DYNAMIC_BUFFER |'), text.index('## 按需优化'))
         self.assertIn('20183', text)
         self.assertNotIn('CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA', text)
 
@@ -337,10 +341,11 @@ class ReportTest(unittest.TestCase):
             # CONFIG_SPI_FLASH_AUTO_SUSPEND is not set
             CONFIG_SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM=y
         '''))))
-        self.assertNotIn('| CONFIG_SPI_FLASH_AUTO_SUSPEND |', xtensa)
-        self.assertNotIn('| CONFIG_SPI_FLASH_AUTO_SUSPEND |', psram)
-        self.assertIn('CONFIG_SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM', xtensa)
-        self.assertIn('CONFIG_SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM', psram)
+        self.assertNotIn('FLASH SUSPEND', xtensa)
+        self.assertNotIn('CONFIG_SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM', xtensa)
+        self.assertNotIn('FLASH SUSPEND', psram)
+        self.assertNotIn('CONFIG_SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM', psram)
+        self.assertNotIn('CONFIG_ESP_SYSTEM_IN_IRAM', psram)
         opened = parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
             CONFIG_IDF_TARGET="esp32c5"
             CONFIG_SPI_FLASH_AUTO_SUSPEND=y
@@ -360,16 +365,69 @@ class ReportTest(unittest.TestCase):
         symbols = [
             'CONFIG_SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM',
             'CONFIG_FREERTOS_PLACE_ISR_FUNCTIONS_INTO_FLASH',
-            'CONFIG_ESP_SYSTEM_IN_IRAM',
             'CONFIG_ESP_TIMER_IN_IRAM',
             'CONFIG_ESP_INTR_IN_IRAM',
-            'CONFIG_LIBC_MISC_IN_IRAM',
+            'CONFIG_ESP_SYSTEM_IN_IRAM',
             'CONFIG_LOG_IN_IRAM',
+            'CONFIG_LIBC_MISC_IN_IRAM',
             'CONFIG_ESP_ROM_PRINT_IN_IRAM',
         ]
-        positions = [section.index(symbol) for symbol in symbols]
+        positions = [section.index('| %s |' % symbol) for symbol in symbols]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn('10240', section)
+        self.assertIn('13236', section)
+        self.assertNotIn('10240', section)
+
+    def test_nano_format_is_preferred_and_picolibc_excludes_newlib(self) -> None:
+        sdk = parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c5"
+            CONFIG_LIBC_NEWLIB=y
+            # CONFIG_LIBC_NEWLIB_NANO_FORMAT is not set
+            # CONFIG_LIBC_PICOLIBC is not set
+        ''')))
+        text = render_config(sdk)
+        section = text.split('### libc\n', 1)[1].split('\n### ', 1)[0].split('\n## ', 1)[0]
+        self.assertLess(section.index('CONFIG_LIBC_NEWLIB_NANO_FORMAT'), section.index('CONFIG_LIBC_PICOLIBC'))
+        self.assertIn('512', section)
+        self.assertIn('互斥', section)
+        self.assertIn('nano', section)
+        already = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c5"
+            # CONFIG_LIBC_NEWLIB is not set
+            CONFIG_LIBC_PICOLIBC=y
+        '''))))
+        self.assertNotIn('CONFIG_LIBC_NEWLIB_NANO_FORMAT', already)
+        self.assertNotIn('| CONFIG_LIBC_PICOLIBC |', already)
+
+    def test_task_stacks_list_defaults_as_optional(self) -> None:
+        sdk = parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c5"
+            CONFIG_ESP_MAIN_TASK_STACK_SIZE=3584
+            CONFIG_ESP_TIMER_TASK_STACK_SIZE=3584
+            CONFIG_FREERTOS_TIMER_TASK_STACK_DEPTH=2048
+            CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=2304
+            CONFIG_LWIP_TCPIP_TASK_STACK_SIZE=3072
+            CONFIG_FREERTOS_IDLE_TASK_STACKSIZE=1536
+        ''')))
+        text = render_config(sdk)
+        self.assertIn('### 任务栈', text)
+        section = text.split('### 任务栈\n', 1)[1].split('\n### ', 1)[0].split('\n## ', 1)[0]
+        for symbol in (
+            'CONFIG_ESP_MAIN_TASK_STACK_SIZE',
+            'CONFIG_ESP_TIMER_TASK_STACK_SIZE',
+            'CONFIG_FREERTOS_TIMER_TASK_STACK_DEPTH',
+            'CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE',
+            'CONFIG_LWIP_TCPIP_TASK_STACK_SIZE',
+            'CONFIG_FREERTOS_IDLE_TASK_STACKSIZE',
+        ):
+            self.assertIn(symbol, section)
+            self.assertIn('减小', section)
+        reduced = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c5"
+            CONFIG_ESP_MAIN_TASK_STACK_SIZE=2048
+            CONFIG_FREERTOS_IDLE_TASK_STACKSIZE=1024
+        '''))))
+        self.assertNotIn('CONFIG_ESP_MAIN_TASK_STACK_SIZE', reduced)
+        self.assertNotIn('CONFIG_FREERTOS_IDLE_TASK_STACKSIZE', reduced)
 
     def test_version_specific_symbols(self) -> None:
         body = textwrap.dedent('''\
@@ -383,7 +441,8 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn('CONFIG_RINGBUF_IN_IRAM', v55)
         self.assertIn('CONFIG_RINGBUF_IN_IRAM', v61)
         self.assertNotIn('CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH', v61)
-        self.assertIn('8192', v55)
+        self.assertIn('10312', v55)
+        self.assertNotIn('8192', v55)
 
     def test_since_skips_older_patch(self) -> None:
         rule = _rule(since='5.5.3')

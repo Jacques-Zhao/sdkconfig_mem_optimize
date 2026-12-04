@@ -58,7 +58,7 @@ python /path/to/mem-optimize.py /path/to/project
 三段按优先级排列：
 
 - **推荐优化**：一张表。IRAM 里大部分在这里。
-- **按需优化**：按模块分表，模块标题是三级标题，例如 `### Wi-Fi`、`### lwIP`、`### mbedTLS`、`### FLASH SUSPEND`。`CONFIG_SPI_FLASH_AUTO_SUSPEND` 只在 RISC-V 且未打开 PSRAM 时列出，并说明表中其后各项都要先打开它。该项与 `CONFIG_SPI_FLASH_ROM_IMPL` 冲突。
+- **按需优化**：按模块分表，模块标题是三级标题，例如 `### Wi-Fi`、`### lwIP`、`### mbedTLS`、`### FLASH SUSPEND`、`### 任务栈`。FLASH SUSPEND 整节只在 RISC-V 且未打开 PSRAM 时出现。`CONFIG_SPI_FLASH_AUTO_SUSPEND` 说明表中其后各项都要先打开它，并与 `CONFIG_SPI_FLASH_ROM_IMPL` 冲突。任务栈不写目标深度，先看高水位再减小。未打开 `CONFIG_LIBC_NEWLIB_NANO_FORMAT` 时，libc 表优先建议打开它；也可以改用 `CONFIG_LIBC_PICOLIBC`，它与 Newlib 互斥。
 - **谨慎优化**：一张表。改完可能让异常更难分析，或影响启动。例如 `CONFIG_HAL_ASSERTION_DISABLE`。
 
 每一行是一条命中的配置。有数字的行排在该表前面，按大约可省从大到小。没有数字的写「—」。IRAM、堆、栈的数字不能加在一起。没有命中时，报告写「没有命中可优化的配置项。」
