@@ -246,16 +246,6 @@
   impact: "发送 BA 窗口越大越占内存，吞吐会下降。"
   source: "components/esp_wifi/Kconfig ESP_WIFI_TX_BA_WIN"
 
-- id: wifi_mgmt_sbuf
-  symbol: CONFIG_ESP_WIFI_MGMT_SBUF_NUM
-  priority: 按需
-  module: Wi-Fi
-  when: {above: 6}
-  suggest: 6
-  memory: 堆
-  impact: "短管理帧（小于 64 字节）的动态缓冲个数。默认 32，范围下限是 6。个数下降后，同时发出的短管理帧变少。"
-  source: "components/esp_wifi/Kconfig ESP_WIFI_MGMT_SBUF_NUM"
-
 - id: wifi_csi
   symbol: CONFIG_ESP_WIFI_CSI_ENABLED
   priority: 按需
@@ -269,20 +259,6 @@
     note: "Kconfig：CSI takes about STATIC_RX_BUFFER_NUM KB of RAM"
   impact: "不用 CSI 时关掉。占用大约等于静态 RX 缓冲个数的 KB 数。"
   source: "components/esp_wifi/Kconfig ESP_WIFI_CSI_ENABLED"
-
-- id: wifi_static_rx_mgmt
-  symbol: CONFIG_ESP_WIFI_RX_MGMT_BUF_NUM_DEF
-  priority: 按需
-  module: Wi-Fi
-  when: {above: 5}
-  suggest: 5
-  requires: [CONFIG_ESP_WIFI_STATIC_RX_MGMT_BUFFER]
-  memory: 堆
-  saving:
-    per_unit: 500
-    note: "每个静态 RX 管理帧缓冲约 500 字节"
-  impact: "只在管理帧缓冲选成静态时按每块约 500 字节计算。默认 5。动态管理帧的长度不固定。"
-  source: "components/esp_wifi/Kconfig ESP_WIFI_RX_MGMT_BUF_NUM_DEF"
 
 - id: lwip_iram
   symbol: CONFIG_LWIP_IRAM_OPTIMIZATION
@@ -366,16 +342,6 @@
   impact: "默认 10。少开套接字能降低峰值，WAIT_CLOSE 状态的 TCP 套接字也会更快复用。实际占用取决于同时存在的连接数。"
   source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
 
-- id: lwip_tcpip_mbox
-  symbol: CONFIG_LWIP_TCPIP_RECVMBOX_SIZE
-  priority: 按需
-  module: lwIP
-  when: {above: 6}
-  suggest: 6
-  memory: 堆
-  impact: "默认 32，范围下限 6。邮箱越大吞吐越高，应大于 TCP/UDP 邮箱。降到 6 会降低吞吐。"
-  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
-
 - id: lwip_tcp_mbox
   symbol: CONFIG_LWIP_TCP_RECVMBOX_SIZE
   priority: 按需
@@ -394,36 +360,6 @@
   suggest: 6
   memory: 堆
   impact: "每个 UDP 套接字一个邮箱。推荐值和范围下限都是 6。再加大会多占内存。"
-  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
-
-- id: lwip_accept_mbox
-  symbol: CONFIG_LWIP_TCP_ACCEPTMBOX_SIZE
-  priority: 按需
-  module: lwIP
-  when: {above: 1}
-  suggest: 1
-  memory: 堆
-  impact: "限制同时排队的已接受连接。Kconfig 推荐 6，不做服务端监听时可以降到 1。"
-  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
-
-- id: lwip_tcp_msl
-  symbol: CONFIG_LWIP_TCP_MSL
-  priority: 按需
-  module: lwIP
-  when: {above: 5000}
-  suggest: "减小"
-  memory: 堆
-  impact: "最大分段寿命，默认 60000 毫秒。减小后 TIME_WAIT 的连接更快关闭和复用，峰值连接数下降。"
-  source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
-
-- id: lwip_fin_wait
-  symbol: CONFIG_LWIP_TCP_FIN_WAIT_TIMEOUT
-  priority: 按需
-  module: lwIP
-  when: {above: 5000}
-  suggest: "减小"
-  memory: 堆
-  impact: "FIN 等待时间，默认 20000 毫秒。减小后 FIN_WAIT_2 的连接更快关闭和复用。"
   source: "docs/zh_CN/api-guides/lwip.rst 最小内存使用"
 
 - id: mbedtls_in_content
@@ -492,15 +428,63 @@
   impact: "https_request 示例里只从 42196 B 降到 42120 B，并且会挡住 CONFIG_MBEDTLS_DYNAMIC_BUFFER。关掉后才能改用动态缓冲。"
   source: "docs/zh_CN/api-reference/protocols/mbedtls.rst 减少内存使用"
 
-- id: compiler_perf
-  symbol: CONFIG_COMPILER_OPTIMIZATION_PERF
+- id: compiler_size
+  symbol: CONFIG_COMPILER_OPTIMIZATION_SIZE
   priority: 推荐
   module: 编译
+  when: {equals: "n"}
+  suggest: "SIZE"
+  current_choice:
+    CONFIG_COMPILER_OPTIMIZATION_DEBUG: DEBUG
+    CONFIG_COMPILER_OPTIMIZATION_SIZE: SIZE
+    CONFIG_COMPILER_OPTIMIZATION_PERF: PERF
+    CONFIG_COMPILER_OPTIMIZATION_NONE: NONE
+  memory: IRAM
+  impact: "建议改成 CONFIG_COMPILER_OPTIMIZATION_SIZE（-Os，Clang 为 -Oz）。体积下降，速度也会变。内存能省多少取决于程序本身，没有固定字节数，一般可以超过 10K"
+  source: "Kconfig COMPILER_OPTIMIZATION_SIZE；ram-usage.rst IRAM 优化"
+
+- id: spi_flash_encrypted_rw
+  symbol: CONFIG_SPI_FLASH_ENABLE_ENCRYPTED_READ_WRITE
+  priority: 按需
+  module: SPI Flash
   when: {equals: "y"}
   suggest: "n"
   memory: IRAM
-  impact: "当前为速度优化，RAM 占用更高。改为 CONFIG_COMPILER_OPTIMIZATION_SIZE 会减小体积并降低速度。"
-  source: "ram-usage.rst IRAM 优化；Kconfig COMPILER_OPTIMIZATION_PERF"
+  saving:
+    about_bytes: 696
+    note: "bleprph README 实测 696。Kconfig 写约 1KB IRAM"
+  impact: "应用不读写加密分区时可以关。关掉后不能再对加密分区做读写。"
+  source: "examples/bluetooth/nimble/bleprph/README.md；components/spi_flash/Kconfig SPI_FLASH_ENABLE_ENCRYPTED_READ_WRITE"
+
+- id: log_level_none
+  symbol: CONFIG_LOG_DEFAULT_LEVEL
+  priority: 按需
+  module: 系统
+  when: {above: 2}
+  suggest: "WARN"
+  current_names:
+    0: NONE
+    1: ERROR
+    2: WARN
+    3: INFO
+    4: DEBUG
+    5: VERBOSE
+  memory: DRAM
+  impact: "建议改成 NONE。能省多少取决于程序里编译进去的日志，没有固定字节数。改成 NONE 后这些日志不再进固件，运行时也不能再把级别调高。"
+  source: "components/log/Kconfig.level LOG_DEFAULT_LEVEL"
+
+- id: vfs_termios
+  symbol: CONFIG_VFS_SUPPORT_TERMIOS
+  priority: 按需
+  module: 系统
+  when: {equals: "y"}
+  suggest: "n"
+  memory: DRAM
+  saving:
+    about_bytes: 424
+    note: "bleprph README：y→n 省 424"
+  impact: "不用 termios.h 时可以关。依赖 CONFIG_VFS_SUPPORT_IO。"
+  source: "examples/bluetooth/nimble/bleprph/README.md；components/vfs/Kconfig VFS_SUPPORT_TERMIOS"
 
 - id: event_post_iram
   symbol: CONFIG_ESP_EVENT_POST_FROM_IRAM_ISR
@@ -548,7 +532,7 @@
   saving:
     about_bytes: 10564
     note: "实测关掉 ROM 实现后 HP SRAM .text 增加 10564，即改用 ROM 省下的 IRAM"
-  impact: "改用 ROM 里的 esp_flash，空闲 IRAM 增加，但失去部分 flash 功能和新型号支持。C3、S3 上不能再用 SPI_FLASH_AUTO_SUSPEND。"
+  impact: "改用 ROM 里的 esp_flash，空闲 IRAM 增加，但失去部分 flash 功能和新型号支持。同时不能再用 SPI_FLASH_AUTO_SUSPEND。"
   source: "components/spi_flash/Kconfig SPI_FLASH_ROM_IMPL；ram-usage.rst IRAM 优化"
 
 - id: ringbuf_isr_flash
@@ -584,16 +568,6 @@
   memory: 堆
   impact: "不用企业级认证时可以关闭。"
   source: "components/esp_wifi/Kconfig ESP_WIFI_ENTERPRISE_SUPPORT"
-
-- id: wifi_wpa3
-  symbol: CONFIG_ESP_WIFI_ENABLE_WPA3_SAE
-  priority: 按需
-  module: Wi-Fi
-  when: {equals: "y"}
-  suggest: "n"
-  memory: 堆
-  impact: "不用 WPA3-Personal 时可以关闭。打开它会选上 ESP_WIFI_MBEDTLS_CRYPTO。"
-  source: "components/esp_wifi/Kconfig ESP_WIFI_ENABLE_WPA3_SAE"
 
 # 下面这些项按文档收录。scope.chips 对不上 CONFIG_IDF_TARGET，或 sdkconfig 里没有该符号，就忽略。
 
@@ -703,6 +677,102 @@
   impact: "蓝牙环境改为动态分配。空闲时少占，峰值不一定下降。"
   source: "components/bt/host/bluedroid/Kconfig.in BT_BLE_DYNAMIC_ENV_MEMORY；ram-usage.rst"
 
+- id: nimble_security
+  symbol: CONFIG_BT_NIMBLE_SECURITY_ENABLE
+  priority: 按需
+  module: 蓝牙
+  when: {equals: "y"}
+  suggest: "n"
+  memory: DRAM
+  saving:
+    about_bytes: 2048
+    note: "bleprph README：y→n 省 2048。与 SM_SC 的 2016 是分别测量的，不要相加"
+  impact: "不用配对和加密时可以关闭整个 SM。bleprph 示例实测约省 2048 字节。关掉后不能再把安全连接那一项的数字加进来。"
+  source: "examples/bluetooth/nimble/bleprph/README.md；components/bt/host/nimble/Kconfig.in BT_NIMBLE_SECURITY_ENABLE"
+
+- id: nimble_sm_sc
+  symbol: CONFIG_BT_NIMBLE_SM_SC
+  priority: 按需
+  module: 蓝牙
+  when: {equals: "y"}
+  suggest: "n"
+  memory: DRAM
+  saving:
+    about_bytes: 2016
+    note: "bleprph README：y→n 省 2016。只在仍打开 SECURITY_ENABLE 时单独测量"
+  impact: "不用 LE Secure Connections 时可以关，传统配对还在。bleprph 示例实测约省 2016 字节。Mesh 会选上此项。"
+  source: "examples/bluetooth/nimble/bleprph/README.md；components/bt/host/nimble/Kconfig.in BT_NIMBLE_SM_SC"
+
+- id: nimble_max_conn_1k
+  symbol: CONFIG_BT_NIMBLE_MAX_CONNECTIONS
+  priority: 按需
+  module: 蓝牙
+  when: {above: 1}
+  suggest: 1
+  scope:
+    chips: [esp32c2, esp32c6, esp32h2]
+  memory: DRAM
+  saving:
+    per_unit: 1024
+    note: "Kconfig：C2、C6、H2 每条连接约 1KB DRAM"
+  impact: "按实际并发连接数减小，不要低于要用的连接数。ESP32 还要一起改 BTDM_CTRL_BLE_MAX_CONN，C3 和 S3 要一起改 BT_CTRL_BLE_MAX_ACT。"
+  source: "components/bt/host/nimble/Kconfig.in BT_NIMBLE_MAX_CONNECTIONS"
+
+- id: nimble_max_conn
+  symbol: CONFIG_BT_NIMBLE_MAX_CONNECTIONS
+  priority: 按需
+  module: 蓝牙
+  when: {above: 1}
+  suggest: "减小"
+  scope:
+    chips: [esp32, esp32s3, esp32c3, esp32c5, esp32c61]
+  memory: DRAM
+  impact: "按实际并发连接数减小，不要低于要用的连接数。bleprph 示例从 3 降到 1 约省 480 字节。ESP32 还要一起改 BTDM_CTRL_BLE_MAX_CONN，C3 和 S3 要一起改 BT_CTRL_BLE_MAX_ACT。"
+  source: "examples/bluetooth/nimble/bleprph/README.md；components/bt/host/nimble/Kconfig.in BT_NIMBLE_MAX_CONNECTIONS"
+
+- id: nimble_max_bonds
+  symbol: CONFIG_BT_NIMBLE_MAX_BONDS
+  priority: 按需
+  module: 蓝牙
+  when: {above: 1}
+  suggest: "减小"
+  memory: DRAM
+  impact: "按要保存的绑定数量减小。bleprph 示例从 3 降到 1 约省 448 字节。重启后能恢复的绑定变少。"
+  source: "examples/bluetooth/nimble/bleprph/README.md；components/bt/host/nimble/Kconfig.in BT_NIMBLE_MAX_BONDS"
+
+- id: nimble_conn_reattempt
+  symbol: CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT
+  priority: 按需
+  module: 蓝牙
+  when: {equals: "y"}
+  suggest: "n"
+  memory: DRAM
+  saving:
+    about_bytes: 256
+    note: "bleprph README：y→n 省 256"
+  impact: "关掉后，连接建立失败（原因 0x3E）时主机不再自动重试。bleprph 示例实测约省 256 字节。"
+  source: "examples/bluetooth/nimble/bleprph/README.md；components/bt/host/nimble/Kconfig.in BT_NIMBLE_ENABLE_CONN_REATTEMPT"
+
+- id: nimble_transport_evt
+  symbol: CONFIG_BT_NIMBLE_TRANSPORT_EVT_COUNT
+  priority: 按需
+  module: 蓝牙
+  when: {above: 15}
+  suggest: "减小"
+  memory: DRAM
+  impact: "高优先级 HCI 事件缓冲个数，默认 30。bleprph 示例从 30 降到 15 约省 240 字节。降太低会在事件多时丢缓冲。"
+  source: "examples/bluetooth/nimble/bleprph/README.md；components/bt/host/nimble/Kconfig.in BT_NIMBLE_TRANSPORT_EVT_COUNT"
+
+- id: nimble_low_speed
+  symbol: CONFIG_BT_NIMBLE_LOW_SPEED_MODE
+  priority: 按需
+  module: 蓝牙
+  when: {equals: "n"}
+  suggest: "y"
+  memory: IRAM
+  impact: "把 GATT、GAP、NPL 从内部 RAM 挪到 flash。适合低速 GAP/GATT，这些操作会变慢。"
+  source: "components/bt/host/nimble/Kconfig.in BT_NIMBLE_LOW_SPEED_MODE"
+
 - id: openthread_msgpool_psram
   symbol: CONFIG_OPENTHREAD_PLATFORM_MSGPOOL_MANAGEMENT
   priority: 按需
@@ -722,6 +792,32 @@
   memory: IRAM
   impact: "关掉 HAL 断言。断言不再检查，断言相关代码不再占 IRAM。级别不能高于系统断言。"
   source: "components/hal/Kconfig HAL_ASSERTION_DISABLE；ram-usage.rst"
+
+- id: compiler_assertions_disable
+  symbol: CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE
+  priority: 谨慎
+  module: 编译
+  when: {equals: "n"}
+  suggest: "y"
+  memory: DRAM
+  saving:
+    about_bytes: 8456
+    note: "bleprph README：n→y 省 8456"
+  impact: "断言全部关掉并加上 -DNDEBUG。失败不再打印位置触发CRASH，这会导致异常问题可能无法被捕获。不建议大多数配置这么做。"
+  source: "examples/bluetooth/nimble/bleprph/README.md；Kconfig COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE"
+
+- id: vfs_support_io
+  symbol: CONFIG_VFS_SUPPORT_IO
+  priority: 谨慎
+  module: 系统
+  when: {equals: "y"}
+  suggest: "n"
+  memory: DRAM
+  saving:
+    about_bytes: 3000
+    note: "bleprph README：y→n 省 3000"
+  impact: "关掉 open/read/write 等 VFS 文件接口。套接字上的 close、read、write、ioctl、fcntl 还在。不用文件系统时才能关。"
+  source: "examples/bluetooth/nimble/bleprph/README.md；components/vfs/Kconfig VFS_SUPPORT_IO"
 
 - id: spi_flash_auto_suspend
   symbol: CONFIG_SPI_FLASH_AUTO_SUSPEND
@@ -862,6 +958,50 @@
   memory: IRAM
   impact: "ROM 打印函数改放 flash。CONFIG_LOG_IN_IRAM 开着时这项会被选上，需要先关掉日志进 IRAM。"
   source: "components/esp_rom/Kconfig ESP_ROM_PRINT_IN_IRAM"
+
+- id: bt_ctrl_run_in_flash_c3
+  symbol: CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY
+  priority: 按需
+  module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c3]
+  when: {equals: "n"}
+  suggest: "y"
+  memory: IRAM
+  saving:
+    min_bytes: 20480
+    note: "C3 Kconfig：saving over 20K bytes of memory，从 ROM 和 IRAM 挪到 flash"
+  impact: "蓝牙控制器代码从 ROM 和 IRAM 改放 flash，Kconfig 写超过 20KB。要先打开 CONFIG_SPI_FLASH_AUTO_SUSPEND，否则擦写 flash 时蓝牙可能不能用。吞吐会下降，flash 占用增加。"
+  source: "components/bt/controller/esp32c3/Kconfig.in BT_CTRL_RUN_IN_FLASH_ONLY"
+
+- id: bt_ctrl_run_in_flash
+  symbol: CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY
+  priority: 按需
+  module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c5, esp32c6, esp32c61, esp32h2]
+  when: {equals: "n"}
+  suggest: "y"
+  memory: IRAM
+  impact: "实验功能。把大部分 BLE 控制器 IRAM 挪到 flash，执行变慢，flash 占用增加。要先打开 CONFIG_SPI_FLASH_AUTO_SUSPEND，否则对性能影响更大。"
+  source: "components/bt/controller/esp32c5/Kconfig.in BT_CTRL_RUN_IN_FLASH_ONLY"
+
+- id: bt_ctrl_run_in_flash_c2
+  symbol: CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY
+  priority: 按需
+  module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2]
+  when: {equals: "n"}
+  suggest: "y"
+  memory: IRAM
+  saving:
+    min_bytes: 20480
+  impact: "把大部分 BLE 控制器 IRAM 挪到 flash。要先打开 CONFIG_SPI_FLASH_AUTO_SUSPEND。每个连接间隔只能做一次收发，扩展连接只采用 1M PHY，扩展扫描可能收不到 300us MAFS 的扩展广播，并且要关掉 CONFIG_ESP_PHY_IRAM_OPT。要更高连接性能可以再打开 CONFIG_BT_LE_PLACE_CONN_RELATED_INTO_IRAM，那会把一部分 IRAM 还回去。"
+  source: "components/bt/controller/esp32c2/Kconfig.in BT_CTRL_RUN_IN_FLASH_ONLY"
 
 # 系统内部任务栈。文档默认偏大，只能按水位减小，这里不写目标字节数。
 

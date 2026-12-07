@@ -111,7 +111,20 @@ def _saving_text(sdk: SdkConfig, rule: Dict, amount: Optional[int]) -> str:
     return text
 
 
-def _current(sdk: SdkConfig, symbol: str) -> str:
+def _current(sdk: SdkConfig, rule: Dict) -> str:
+    choice = rule.get('current_choice') or {}
+    if choice:
+        for symbol, label in choice.items():
+            if sdk.is_y(symbol):
+                return str(label)
+        return '—'
+    names = rule.get('current_names') or {}
+    if names:
+        value = sdk.integer(rule['symbol'])
+        if value is None:
+            return '—'
+        return str(names.get(value) or names.get(str(value)) or value)
+    symbol = rule['symbol']
     if sdk.is_y(symbol):
         return 'y'
     if sdk.is_n(symbol):
@@ -153,7 +166,7 @@ def evaluate(sdk: SdkConfig, rules: Sequence[Dict]) -> List[Dict]:
         amount = _estimate(sdk, rule)
         rows.append({
             'symbol': rule['symbol'],
-            'current': _current(sdk, rule['symbol']),
+            'current': _current(sdk, rule),
             'suggest': _suggest(rule),
             'saving': _saving_text(sdk, rule, amount),
             'bytes': amount,

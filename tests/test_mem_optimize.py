@@ -193,6 +193,12 @@ class ReportTest(unittest.TestCase):
             CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=32
             CONFIG_LWIP_TCP_RECVMBOX_SIZE=6
             CONFIG_LWIP_TCP_ACCEPTMBOX_SIZE=6
+            CONFIG_LWIP_TCP_MSL=60000
+            CONFIG_LWIP_TCP_FIN_WAIT_TIMEOUT=20000
+            CONFIG_ESP_WIFI_MGMT_SBUF_NUM=32
+            CONFIG_ESP_WIFI_RX_MGMT_BUF_NUM_DEF=10
+            CONFIG_ESP_WIFI_STATIC_RX_MGMT_BUFFER=y
+            CONFIG_ESP_WIFI_ENABLE_WPA3_SAE=y
             CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=y
             # CONFIG_MBEDTLS_DYNAMIC_BUFFER is not set
         ''')))
@@ -202,9 +208,17 @@ class ReportTest(unittest.TestCase):
         self.assertIn('CONFIG_LWIP_IPV4', text)
         self.assertIn('6144', text)
         self.assertIn('CONFIG_LWIP_MAX_SOCKETS', text)
-        self.assertIn('CONFIG_LWIP_TCPIP_RECVMBOX_SIZE', text)
         self.assertNotIn('CONFIG_LWIP_TCP_RECVMBOX_SIZE', text)
-        self.assertIn('CONFIG_LWIP_TCP_ACCEPTMBOX_SIZE', text)
+        for symbol in (
+            'CONFIG_LWIP_TCPIP_RECVMBOX_SIZE',
+            'CONFIG_LWIP_TCP_ACCEPTMBOX_SIZE',
+            'CONFIG_LWIP_TCP_MSL',
+            'CONFIG_LWIP_TCP_FIN_WAIT_TIMEOUT',
+            'CONFIG_ESP_WIFI_MGMT_SBUF_NUM',
+            'CONFIG_ESP_WIFI_RX_MGMT_BUF_NUM_DEF',
+            'CONFIG_ESP_WIFI_ENABLE_WPA3_SAE',
+        ):
+            self.assertNotIn(symbol, text)
         self.assertIn('CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE', text)
         self.assertIn('4096', text)
         self.assertLess(text.index('## 推荐优化'), text.index('| CONFIG_MBEDTLS_DYNAMIC_BUFFER |'))
@@ -376,6 +390,117 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertIn('13236', section)
         self.assertNotIn('10240', section)
+
+    def test_bt_controller_flash_only_follows_suspend(self) -> None:
+        c5 = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c5"
+            # CONFIG_SPI_FLASH_AUTO_SUSPEND is not set
+            # CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY is not set
+        '''))))
+        section = c5.split('### FLASH SUSPEND\n', 1)[1].split('\n## ', 1)[0]
+        self.assertIn('| CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY |', section)
+        self.assertIn('实验功能', section)
+        c3 = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c3"
+            # CONFIG_SPI_FLASH_AUTO_SUSPEND is not set
+            # CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY is not set
+        '''))))
+        self.assertIn('20480', c3.split('### FLASH SUSPEND\n', 1)[1])
+        c2 = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c2"
+            # CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY is not set
+        '''))))
+        self.assertIn('1M PHY', c2)
+        hidden = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32"
+            # CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY is not set
+        '''))))
+        self.assertNotIn('CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY', hidden)
+        psram = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c5"
+            CONFIG_SPIRAM=y
+            # CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY is not set
+        '''))))
+        self.assertNotIn('CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY', psram)
+
+    def test_nimble_and_bleprph_savings(self) -> None:
+        text = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c3"
+            CONFIG_BT_NIMBLE_SECURITY_ENABLE=y
+            CONFIG_BT_NIMBLE_SM_SC=y
+            CONFIG_BT_NIMBLE_MAX_CONNECTIONS=3
+            CONFIG_BT_NIMBLE_MAX_BONDS=3
+            CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT=y
+            CONFIG_BT_NIMBLE_TRANSPORT_EVT_COUNT=30
+            # CONFIG_BT_NIMBLE_LOW_SPEED_MODE is not set
+            CONFIG_BT_NIMBLE_GATT_MAX_PROCS=4
+            CONFIG_BT_NIMBLE_MAX_CCCDS=8
+            CONFIG_BT_NIMBLE_LL_CFG_FEAT_LE_ENCRYPTION=y
+            CONFIG_SPI_FLASH_SUPPORT_GD_CHIP=y
+            CONFIG_SPI_FLASH_ENABLE_ENCRYPTED_READ_WRITE=y
+            CONFIG_COMPILER_OPTIMIZATION_DEBUG=y
+            # CONFIG_COMPILER_OPTIMIZATION_SIZE is not set
+            # CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE is not set
+            CONFIG_LOG_DEFAULT_LEVEL=3
+            CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+            # CONFIG_LOG_DEFAULT_LEVEL_NONE is not set
+            CONFIG_VFS_SUPPORT_IO=y
+            CONFIG_VFS_SUPPORT_TERMIOS=y
+            CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
+        '''))))
+        section = text.split('### 蓝牙\n', 1)[1].split('\n### ', 1)[0].split('\n## ', 1)[0]
+        for symbol in (
+            'CONFIG_BT_NIMBLE_SECURITY_ENABLE',
+            'CONFIG_BT_NIMBLE_SM_SC',
+            'CONFIG_BT_NIMBLE_MAX_CONNECTIONS',
+            'CONFIG_BT_NIMBLE_MAX_BONDS',
+            'CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT',
+            'CONFIG_BT_NIMBLE_TRANSPORT_EVT_COUNT',
+            'CONFIG_BT_NIMBLE_LOW_SPEED_MODE',
+        ):
+            self.assertIn(symbol, section)
+        self.assertIn('2048', section)
+        self.assertIn('2016', section)
+        self.assertIn('480', section)
+        self.assertNotIn('CONFIG_BT_NIMBLE_GATT_MAX_PROCS', text)
+        self.assertNotIn('CONFIG_BT_NIMBLE_MAX_CCCDS', text)
+        self.assertNotIn('CONFIG_BT_NIMBLE_LL_CFG_FEAT_LE_ENCRYPTION', text)
+        self.assertNotIn('CONFIG_SPI_FLASH_SUPPORT_GD_CHIP', text)
+        self.assertIn('696', text)
+        self.assertIn('| CONFIG_COMPILER_OPTIMIZATION_SIZE | DEBUG | SIZE |', text)
+        self.assertIn('取决于程序本身', text)
+        self.assertNotIn('8912', text)
+        self.assertNotIn('| CONFIG_COMPILER_OPTIMIZATION_PERF |', text)
+        self.assertIn('8456', text)
+        self.assertIn('| CONFIG_LOG_DEFAULT_LEVEL | INFO | WARN |', text)
+        self.assertIn('取决于程序里编译进去的日志', text)
+        self.assertNotIn('2568', text)
+        self.assertNotIn('CONFIG_ESP_COEX_SW_COEXIST_ENABLE', text)
+        self.assertIn('3000', text)
+        self.assertIn('424', text)
+        already_none = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c3"
+            CONFIG_LOG_DEFAULT_LEVEL=0
+            CONFIG_LOG_DEFAULT_LEVEL_NONE=y
+        '''))))
+        self.assertNotIn('| CONFIG_LOG_DEFAULT_LEVEL |', already_none)
+        perf = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c3"
+            CONFIG_COMPILER_OPTIMIZATION_PERF=y
+            # CONFIG_COMPILER_OPTIMIZATION_SIZE is not set
+        '''))))
+        self.assertIn('| CONFIG_COMPILER_OPTIMIZATION_SIZE | PERF | SIZE |', perf)
+        sized = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c3"
+            CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+        '''))))
+        self.assertNotIn('| CONFIG_COMPILER_OPTIMIZATION_SIZE |', sized)
+        c6 = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c6"
+            CONFIG_BT_NIMBLE_MAX_CONNECTIONS=3
+        '''))))
+        self.assertIn('2 × 1024', c6)
+        self.assertIn('2048', c6.split('### 蓝牙\n', 1)[1])
 
     def test_nano_format_is_preferred_and_picolibc_excludes_newlib(self) -> None:
         sdk = parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
