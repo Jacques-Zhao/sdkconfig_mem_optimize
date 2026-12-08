@@ -1,4 +1,4 @@
-# v5.5.x 专用。5.5.3 与 5.5.4 使用这一份。
+# v5.x 专用。
 
 - id: freertos_place_in_flash
   symbol: CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH

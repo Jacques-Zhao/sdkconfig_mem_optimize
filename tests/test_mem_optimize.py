@@ -51,7 +51,7 @@ class SdkconfigTest(unittest.TestCase):
             # a comment
         ''')))
         self.assertEqual(sdk.version, '5.5.4')
-        self.assertEqual(sdk.series, '5.5')
+        self.assertEqual(sdk.series, '5.x')
         self.assertEqual(sdk.target, 'esp32c5')
         self.assertTrue(sdk.is_y('CONFIG_SAMPLE'))
         self.assertTrue(sdk.is_n('CONFIG_OTHER'))
@@ -59,36 +59,36 @@ class SdkconfigTest(unittest.TestCase):
         self.assertFalse(sdk.is_present('CONFIG_MISSING'))
 
     def test_series_groups_patch_releases(self) -> None:
-        self.assertEqual(series_of('5.5.3'), '5.5')
-        self.assertEqual(series_of('5.5.4'), '5.5')
-        self.assertEqual(series_of('v6.1.1'), '6.1')
+        self.assertEqual(series_of('5.5.3'), '5.x')
+        self.assertEqual(series_of('5.2.4'), '5.x')
+        self.assertEqual(series_of('v6.1.1'), '6.x')
         self.assertEqual(parse_sdkconfig_text(_header('v5.5.3', '')).version, '5.5.3')
 
 
 class RuleFileTest(unittest.TestCase):
     def test_patch_versions_share_a_series_file(self) -> None:
-        left, left_notes, left_files = load_rules('5.5')
-        right, right_notes, right_files = load_rules('5.5')
+        left, left_notes, left_files = load_rules('5.x')
+        right, right_notes, right_files = load_rules('5.x')
         self.assertEqual([item['id'] for item in left], [item['id'] for item in right])
-        self.assertEqual(left_files, ['common.yaml', '5.5.yaml'])
+        self.assertEqual(left_files, ['common.yaml', '5.x.yaml'])
         self.assertEqual(left_notes, [])
         self.assertEqual(right_notes, [])
         self.assertEqual(right_files, left_files)
 
     def test_series_files_differ(self) -> None:
-        v55 = {item['id'] for item in load_rules('5.5')[0]}
-        v61 = {item['id'] for item in load_rules('6.1')[0]}
-        self.assertIn('freertos_place_in_flash', v55)
-        self.assertNotIn('freertos_place_in_flash', v61)
-        self.assertIn('ringbuf_in_iram', v61)
-        self.assertNotIn('ringbuf_in_iram', v55)
-        self.assertIn('wifi_rx_iram', v55)
-        self.assertIn('wifi_rx_iram', v61)
+        v5 = {item['id'] for item in load_rules('5.x')[0]}
+        v6 = {item['id'] for item in load_rules('6.x')[0]}
+        self.assertIn('freertos_place_in_flash', v5)
+        self.assertNotIn('freertos_place_in_flash', v6)
+        self.assertIn('ringbuf_in_iram', v6)
+        self.assertNotIn('ringbuf_in_iram', v5)
+        self.assertIn('wifi_rx_iram', v5)
+        self.assertIn('wifi_rx_iram', v6)
 
     def test_unknown_series_uses_common_only(self) -> None:
-        rules, notes, files = load_rules('5.4')
+        rules, notes, files = load_rules('4.x')
         self.assertEqual(files, ['common.yaml'])
-        self.assertTrue(any('5.4' in note for note in notes))
+        self.assertTrue(any('4.x' in note for note in notes))
         self.assertIn('wifi_rx_iram', {item['id'] for item in rules})
         self.assertNotIn('freertos_place_in_flash', {item['id'] for item in rules})
 
@@ -105,7 +105,7 @@ class RuleFileTest(unittest.TestCase):
                       impact: old
                       source: old
                 '''))
-            with open(os.path.join(root, '5.5.yaml'), 'w', encoding='utf-8') as handle:
+            with open(os.path.join(root, '5.x.yaml'), 'w', encoding='utf-8') as handle:
                 handle.write(textwrap.dedent('''\
                     - id: wifi_rx_iram
                       symbol: CONFIG_ESP_WIFI_RX_IRAM_OPT
@@ -116,9 +116,9 @@ class RuleFileTest(unittest.TestCase):
                       impact: new
                       source: new
                 '''))
-            rules, notes, files = load_rules('5.5', root)
+            rules, notes, files = load_rules('5.x', root)
         self.assertEqual(notes, [])
-        self.assertEqual(files, ['common.yaml', '5.5.yaml'])
+        self.assertEqual(files, ['common.yaml', '5.x.yaml'])
         self.assertEqual(len(rules), 1)
         self.assertEqual(rules[0]['saving']['min_bytes'], 2)
 
@@ -131,9 +131,9 @@ class ReportTest(unittest.TestCase):
             CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y
         ''')))
         text = render_config(sdk)
-        self.assertIn('系列 5.5', text)
+        self.assertIn('系列 5.x', text)
         self.assertIn('esp32c5', text)
-        self.assertIn('common.yaml + 5.5.yaml', text)
+        self.assertIn('common.yaml + 5.x.yaml', text)
         self.assertNotIn('可估算', text)
         self.assertNotIn('只能定性', text)
         self.assertNotIn('依据', text)
@@ -157,6 +157,52 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn('| CONFIG_SPI_MASTER_ISR_IN_IRAM |', text)
         self.assertNotIn('| CONFIG_SPI_SLAVE_ISR_IN_IRAM |', text)
         self.assertNotIn('没有给出', text)
+
+    def test_pm_sleep_func_in_iram_is_recommended_off(self) -> None:
+        sdk = parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c5"
+            CONFIG_PM_SLEEP_FUNC_IN_IRAM=y
+        ''')))
+        text = render_config(sdk)
+        self.assertIn('## 推荐优化', text)
+        self.assertIn('| CONFIG_PM_SLEEP_FUNC_IN_IRAM | y | n | 约 9986 字节 | IRAM |', text)
+
+    def test_psram_prefer_options_and_alwaysinternal_threshold(self) -> None:
+        enabled = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32s3"
+            CONFIG_SPIRAM=y
+            CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
+            # CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP is not set
+            # CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY is not set
+            # CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC is not set
+            # CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL is not set
+            # CONFIG_NVS_ALLOCATE_CACHE_IN_SPIRAM is not set
+        '''))))
+        self.assertIn('### PSRAM', enabled)
+        section = enabled.split('### PSRAM\n', 1)[1].split('\n### ', 1)[0].split('\n## ', 1)[0]
+        self.assertIn('| CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL | 16384 | 4096 |', section)
+        for symbol in (
+            'CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP',
+            'CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY',
+            'CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC',
+            'CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL',
+            'CONFIG_NVS_ALLOCATE_CACHE_IN_SPIRAM',
+        ):
+            self.assertIn(symbol, section)
+        at_threshold = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32s3"
+            CONFIG_SPIRAM=y
+            CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+        '''))))
+        self.assertNotIn('CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL', at_threshold)
+        no_psram = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32s3"
+            # CONFIG_SPIRAM is not set
+            CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
+            # CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP is not set
+        '''))))
+        self.assertNotIn('### PSRAM', no_psram)
+        self.assertNotIn('CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL', no_psram)
 
     def test_absent_symbol_is_skipped(self) -> None:
         sdk = parse_sdkconfig_text(_header('5.5.4', 'CONFIG_IDF_TARGET="esp32c5"\n'))
@@ -372,6 +418,10 @@ class ReportTest(unittest.TestCase):
             CONFIG_LIBC_MISC_IN_IRAM=y
             CONFIG_LOG_IN_IRAM=y
             CONFIG_ESP_ROM_PRINT_IN_IRAM=y
+            CONFIG_RTC_CLK_FUNC_IN_IRAM=y
+            CONFIG_RTC_TIME_FUNC_IN_IRAM=y
+            CONFIG_ESP_PERIPH_CTRL_FUNC_IN_IRAM=y
+            CONFIG_ESP_REGI2C_CTRL_FUNC_IN_IRAM=y
         ''')))
         text = render_config(opened)
         section = text.split('### FLASH SUSPEND\n', 1)[1].split('\n## ', 1)[0]
@@ -379,12 +429,16 @@ class ReportTest(unittest.TestCase):
         symbols = [
             'CONFIG_SPI_FLASH_PLACE_FUNCTIONS_IN_IRAM',
             'CONFIG_FREERTOS_PLACE_ISR_FUNCTIONS_INTO_FLASH',
+            'CONFIG_RTC_CLK_FUNC_IN_IRAM',
             'CONFIG_ESP_TIMER_IN_IRAM',
+            'CONFIG_RTC_TIME_FUNC_IN_IRAM',
+            'CONFIG_ESP_REGI2C_CTRL_FUNC_IN_IRAM',
             'CONFIG_ESP_INTR_IN_IRAM',
             'CONFIG_ESP_SYSTEM_IN_IRAM',
             'CONFIG_LOG_IN_IRAM',
             'CONFIG_LIBC_MISC_IN_IRAM',
             'CONFIG_ESP_ROM_PRINT_IN_IRAM',
+            'CONFIG_ESP_PERIPH_CTRL_FUNC_IN_IRAM',
         ]
         positions = [section.index('| %s |' % symbol) for symbol in symbols]
         self.assertEqual(positions, sorted(positions))
@@ -422,6 +476,88 @@ class ReportTest(unittest.TestCase):
             # CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY is not set
         '''))))
         self.assertNotIn('CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY', psram)
+
+    def test_bluedroid_host_recommends_nimble(self) -> None:
+        bluedroid = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c3"
+            CONFIG_BT_ENABLED=y
+            CONFIG_BT_BLUEDROID_ENABLED=y
+            # CONFIG_BT_NIMBLE_ENABLED is not set
+        '''))))
+        section = bluedroid.split('### 蓝牙\n', 1)[1].split('\n### ', 1)[0].split('\n## ', 1)[0]
+        self.assertIn('| CONFIG_BT_BLUEDROID_ENABLED | Bluedroid | NimBLE |', section)
+        self.assertIn('不需要经典蓝牙', section)
+        nimble = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c3"
+            CONFIG_BT_ENABLED=y
+            # CONFIG_BT_BLUEDROID_ENABLED is not set
+            CONFIG_BT_NIMBLE_ENABLED=y
+        '''))))
+        self.assertNotIn('| CONFIG_BT_BLUEDROID_ENABLED |', nimble)
+        controller_only = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32c3"
+            CONFIG_BT_ENABLED=y
+            # CONFIG_BT_BLUEDROID_ENABLED is not set
+            CONFIG_BT_CONTROLLER_ONLY=y
+        '''))))
+        self.assertNotIn('| CONFIG_BT_BLUEDROID_ENABLED |', controller_only)
+
+    def test_bluedroid_memory_options_stay_with_that_host(self) -> None:
+        bluedroid = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32"
+            CONFIG_BT_BLUEDROID_ENABLED=y
+            CONFIG_BT_ACL_CONNECTIONS=4
+            CONFIG_BTDM_CTRL_BLE_MAX_CONN=3
+            CONFIG_BTDM_CTRL_BR_EDR_MAX_ACL_CONN=2
+            CONFIG_BT_SMP_MAX_BONDS=15
+            # CONFIG_BT_BLE_DYNAMIC_ENV_MEMORY is not set
+            CONFIG_SPIRAM=y
+            # CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST is not set
+            # CONFIG_BT_BLUEDROID_TASK_STACK_IN_EXT_MEM is not set
+            # CONFIG_BT_BLUEDROID_BTU_TASK_STACK_IN_EXT_MEM is not set
+        '''))))
+        section = bluedroid.split('### 蓝牙\n', 1)[1].split('\n### ', 1)[0].split('\n## ', 1)[0]
+        for symbol in (
+            'CONFIG_BT_ACL_CONNECTIONS',
+            'CONFIG_BTDM_CTRL_BLE_MAX_CONN',
+            'CONFIG_BTDM_CTRL_BR_EDR_MAX_ACL_CONN',
+            'CONFIG_BT_SMP_MAX_BONDS',
+            'CONFIG_BT_BLE_DYNAMIC_ENV_MEMORY',
+            'CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST',
+            'CONFIG_BT_BLUEDROID_TASK_STACK_IN_EXT_MEM',
+        ):
+            self.assertIn(symbol, section)
+        self.assertIn('2 × 1024', section)
+        self.assertIn('1 × 1229', section)
+        self.assertNotIn('CONFIG_BT_BLUEDROID_BTU_TASK_STACK_IN_EXT_MEM', section)
+        nimble = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32"
+            # CONFIG_BT_BLUEDROID_ENABLED is not set
+            CONFIG_BT_NIMBLE_ENABLED=y
+            CONFIG_BT_ACL_CONNECTIONS=4
+            CONFIG_BTDM_CTRL_BLE_MAX_CONN=3
+            CONFIG_BT_SMP_MAX_BONDS=15
+            # CONFIG_BT_BLE_DYNAMIC_ENV_MEMORY is not set
+            CONFIG_SPIRAM=y
+            # CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST is not set
+        '''))))
+        for symbol in (
+            'CONFIG_BT_ACL_CONNECTIONS',
+            'CONFIG_BTDM_CTRL_BLE_MAX_CONN',
+            'CONFIG_BT_SMP_MAX_BONDS',
+            'CONFIG_BT_BLE_DYNAMIC_ENV_MEMORY',
+            'CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST',
+        ):
+            self.assertNotIn('| %s |' % symbol, nimble)
+        no_psram = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\
+            CONFIG_IDF_TARGET="esp32"
+            CONFIG_BT_BLUEDROID_ENABLED=y
+            # CONFIG_SPIRAM is not set
+            # CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST is not set
+            # CONFIG_BT_BLUEDROID_TASK_STACK_IN_EXT_MEM is not set
+        '''))))
+        self.assertNotIn('CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST', no_psram)
+        self.assertNotIn('CONFIG_BT_BLUEDROID_TASK_STACK_IN_EXT_MEM', no_psram)
 
     def test_nimble_and_bleprph_savings(self) -> None:
         text = render_config(parse_sdkconfig_text(_header('5.5.4', textwrap.dedent('''\

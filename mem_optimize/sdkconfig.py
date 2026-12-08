@@ -10,15 +10,15 @@ from typing import Set
 
 _HEADER_VERSION = re.compile(r'ESP-IDF\)\s+v?(\d+\.\d+\.\d+)')
 _VERSION_TOKEN = re.compile(r'v?(\d+\.\d+\.\d+)')
-_SERIES = re.compile(r'v?(\d+)\.(\d+)')
+_SERIES = re.compile(r'v?(\d+)\.\d+')
 
 
 def series_of(version: str) -> str:
-    """'5.5.4', 'v5.5.3' and 'v6.1.1-dirty' all map to a major.minor series."""
+    """'5.5.4', 'v5.2.3' and 'v6.1.1-dirty' all map to a major series like '5.x' or '6.x'."""
     match = _SERIES.search(version.strip())
     if not match:
         raise ValueError('Not an IDF version: %s' % version)
-    return '%s.%s' % (match.group(1), match.group(2))
+    return '%s.x' % match.group(1)
 
 
 def parse_version_token(text: str) -> Optional[str]:

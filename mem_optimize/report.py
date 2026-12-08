@@ -142,7 +142,7 @@ def _suggest(rule: Dict) -> str:
 
 _PRIORITIES = ('推荐', '按需', '谨慎')
 _MODULES = (
-    'Wi-Fi', 'lwIP', 'mbedTLS', 'FLASH SUSPEND', '任务栈', '以太网', '缓存',
+    'Wi-Fi', 'lwIP', 'mbedTLS', 'FLASH SUSPEND', 'PSRAM', '任务栈', '以太网', '缓存',
     '蓝牙', 'OpenThread', '事件', 'libc', '控制台', '系统', '编译',
 )
 

@@ -1,4 +1,4 @@
-# 5.5 与 6.1 共用。字节数来自 Kconfig help、文档，或 esp32c5 工程 ble_https_lightsleep_coex_demo（IDF v5.5.6）的实测。
+# 5.x 与 6.x 共用。字节数来自 Kconfig help、文档，或 esp32c5 工程 ble_https_lightsleep_coex_demo（IDF v5.5.6）的实测。
 # 该芯片的 IRAM 在 idf.py size 里记为 HP SRAM .text。实测数字是这一行的差值。
 # 系列文件按 id 覆盖本文件。
 #
@@ -584,6 +584,19 @@
   impact: "休眠时的 TBTT 和收 beacon 放在 IRAM。关掉后休眠唤醒路径变慢。它会选上 CONFIG_PM_SLEEP_FUNC_IN_IRAM、CONFIG_PM_SLP_DEFAULT_PARAMS_OPT、CONFIG_ESP_PERIPH_CTRL_FUNC_IN_IRAM 和 CONFIG_ESP_PHY_IRAM_OPT。关掉本项不会自动关掉这些被选上的项。本工程里 PM_SLEEP_FUNC_IN_IRAM 及其连带项另占 9986 字节。"
   source: "components/esp_wifi/Kconfig ESP_WIFI_SLP_IRAM_OPT"
 
+- id: pm_sleep_func_in_iram
+  symbol: CONFIG_PM_SLEEP_FUNC_IN_IRAM
+  priority: 推荐
+  module: 系统
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  saving:
+    about_bytes: 9986
+    note: "实测 9986（esp32c5 ble_https_lightsleep_coex_demo，IDF v5.5.6，含连带选上的 PM_SLP_IRAM_OPT、PM_RTOS_IDLE_OPT）"
+  impact: "电源管理休眠相关函数放回 flash，休眠唤醒路径变慢。它会选上 PM_SLP_IRAM_OPT、PM_RTOS_IDLE_OPT 以及 RTC/外设/regi2c 进 IRAM 选项。若 CONFIG_ESP_WIFI_SLP_IRAM_OPT 开着会被其选上，需先关掉 Wi-Fi 休眠 IRAM 优化。"
+  source: "components/esp_pm/Kconfig PM_SLEEP_FUNC_IN_IRAM"
+
 - id: spi_flash_rom_patch
   symbol: CONFIG_SPI_FLASH_ROM_DRIVER_PATCH
   priority: 谨慎
@@ -643,13 +656,14 @@
   module: 蓝牙
   when: {above: 1}
   suggest: 1
+  requires: [CONFIG_BT_BLUEDROID_ENABLED]
   scope:
     chips: [esp32]
   memory: DRAM
   saving:
     per_unit: 1024
     note: "Kconfig：每条连接 1KB 静态 DRAM"
-  impact: "按实际 BLE 连接数减小。控制器打开期间这些 DRAM 一直占用。不要低于要用的连接数。"
+  impact: "Bluedroid 下按实际 BLE 连接数减小，默认 3。控制器打开期间这些 DRAM 一直占用。不要低于要用的连接数。"
   source: "components/bt/controller/esp32/Kconfig.in BTDM_CTRL_BLE_MAX_CONN；ram-usage.rst"
 
 - id: btdm_bredr_max_conn
@@ -658,14 +672,37 @@
   module: 蓝牙
   when: {above: 1}
   suggest: 1
+  requires: [CONFIG_BT_BLUEDROID_ENABLED]
   scope:
     chips: [esp32]
   memory: DRAM
   saving:
     per_unit: 1229
     note: "Kconfig：每条连接 1.2 KB DRAM"
-  impact: "按实际 BR/EDR ACL 连接数减小。控制器打开期间这些 DRAM 一直占用。不要低于要用的连接数。"
+  impact: "Bluedroid 下按实际 BR/EDR ACL 连接数减小，默认 2。控制器打开期间这些 DRAM 一直占用。不要低于要用的连接数。"
   source: "components/bt/controller/esp32/Kconfig.in BTDM_CTRL_BR_EDR_MAX_ACL_CONN；ram-usage.rst"
+
+- id: bt_acl_connections
+  symbol: CONFIG_BT_ACL_CONNECTIONS
+  priority: 按需
+  module: 蓝牙
+  when: {above: 1}
+  suggest: "减小"
+  requires: [CONFIG_BT_BLUEDROID_ENABLED]
+  memory: DRAM
+  impact: "BT/BLE 最大 ACL 连接数，默认 4，C2 默认 2。按实际连接数减小。连接、广播和扫描共用实例，不要减到低于要用的数量。"
+  source: "components/bt/host/bluedroid/Kconfig.in BT_ACL_CONNECTIONS"
+
+- id: bt_smp_max_bonds
+  symbol: CONFIG_BT_SMP_MAX_BONDS
+  priority: 按需
+  module: 蓝牙
+  when: {above: 1}
+  suggest: "减小"
+  requires: [CONFIG_BT_BLUEDROID_ENABLED]
+  memory: DRAM
+  impact: "安全记录数，默认 15。按要保存的绑定设备数减小。"
+  source: "components/bt/host/bluedroid/Kconfig.in BT_SMP_MAX_BONDS"
 
 - id: bt_ble_dynamic_env
   symbol: CONFIG_BT_BLE_DYNAMIC_ENV_MEMORY
@@ -673,9 +710,69 @@
   module: 蓝牙
   when: {equals: "n"}
   suggest: "y"
+  requires: [CONFIG_BT_BLUEDROID_ENABLED]
   memory: 堆
-  impact: "蓝牙环境改为动态分配。空闲时少占，峰值不一定下降。"
+  impact: "BT/BLE 协议栈改为动态分配。空闲时少占静态内存，峰值不一定下降。"
   source: "components/bt/host/bluedroid/Kconfig.in BT_BLE_DYNAMIC_ENV_MEMORY；ram-usage.rst"
+
+- id: bt_alloc_spiram_first
+  symbol: CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST
+  priority: 按需
+  module: 蓝牙
+  when: {equals: "n"}
+  suggest: "y"
+  requires: [CONFIG_BT_BLUEDROID_ENABLED, CONFIG_SPIRAM]
+  memory: 堆
+  impact: "有外挂 PSRAM 时，BT/BLE 优先从 PSRAM 分配，少占内部 RAM。没有 PSRAM 时不要开。"
+  source: "components/bt/host/bluedroid/Kconfig.in BT_ALLOCATION_FROM_SPIRAM_FIRST"
+
+- id: bt_host_task_stack_ext
+  symbol: CONFIG_BT_BLUEDROID_TASK_STACK_IN_EXT_MEM
+  priority: 按需
+  module: 蓝牙
+  when: {equals: "n"}
+  suggest: "y"
+  requires: [CONFIG_BT_BLUEDROID_ENABLED, CONFIG_SPIRAM]
+  memory: 栈
+  impact: "把 Bluedroid Host 任务栈放到 PSRAM 的前提。少占内部 RAM，总内存不减少。需要允许任务栈使用外部内存。"
+  source: "components/bt/host/bluedroid/Kconfig.in BT_BLUEDROID_TASK_STACK_IN_EXT_MEM"
+
+- id: bt_btu_task_stack_ext
+  symbol: CONFIG_BT_BLUEDROID_BTU_TASK_STACK_IN_EXT_MEM
+  priority: 按需
+  module: 蓝牙
+  when: {equals: "n"}
+  suggest: "y"
+  requires: [CONFIG_BT_BLUEDROID_ENABLED, CONFIG_SPIRAM, CONFIG_BT_BLUEDROID_TASK_STACK_IN_EXT_MEM]
+  memory: 栈
+  impact: "把 BTU 任务栈放到 PSRAM。TCB 仍在内部 DRAM。要先打开 CONFIG_BT_BLUEDROID_TASK_STACK_IN_EXT_MEM。"
+  source: "components/bt/host/bluedroid/Kconfig.in BT_BLUEDROID_BTU_TASK_STACK_IN_EXT_MEM"
+
+- id: bt_hci_task_stack_ext
+  symbol: CONFIG_BT_BLUEDROID_HCI_TASK_STACK_IN_EXT_MEM
+  priority: 按需
+  module: 蓝牙
+  when: {equals: "n"}
+  suggest: "y"
+  requires: [CONFIG_BT_BLUEDROID_ENABLED, CONFIG_SPIRAM, CONFIG_BT_BLUEDROID_TASK_STACK_IN_EXT_MEM]
+  memory: 栈
+  impact: "把 HCI Host 任务栈放到 PSRAM。TCB 仍在内部 DRAM。要先打开 CONFIG_BT_BLUEDROID_TASK_STACK_IN_EXT_MEM。"
+  source: "components/bt/host/bluedroid/Kconfig.in BT_BLUEDROID_HCI_TASK_STACK_IN_EXT_MEM"
+
+- id: bt_host_nimble
+  symbol: CONFIG_BT_BLUEDROID_ENABLED
+  priority: 按需
+  module: 蓝牙
+  first: true
+  when: {equals: "y"}
+  suggest: "NimBLE"
+  current_choice:
+    CONFIG_BT_BLUEDROID_ENABLED: Bluedroid
+    CONFIG_BT_NIMBLE_ENABLED: NimBLE
+    CONFIG_BT_CONTROLLER_ONLY: 无 Host
+  memory: DRAM
+  impact: "当前 Host 是 Bluedroid。只用 BLE、不需要经典蓝牙时，换成 NimBLE 能省大量内存"
+  source: "components/bt/Kconfig BT_NIMBLE_ENABLED"
 
 - id: nimble_security
   symbol: CONFIG_BT_NIMBLE_SECURITY_ENABLE
@@ -959,6 +1056,67 @@
   impact: "ROM 打印函数改放 flash。CONFIG_LOG_IN_IRAM 开着时这项会被选上，需要先关掉日志进 IRAM。"
   source: "components/esp_rom/Kconfig ESP_ROM_PRINT_IN_IRAM"
 
+- id: rtc_clk_func_in_iram
+  symbol: CONFIG_RTC_CLK_FUNC_IN_IRAM
+  priority: 按需
+  module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  saving:
+    about_bytes: 2208
+    note: "实测 2208（esp32c5 ble_https_lightsleep_coex_demo，IDF v6.1.1，已打开 AUTO_SUSPEND）"
+  impact: "RTC 时钟相关函数和常量改放 flash。未开挂起时会被 ESP_HW_SUPPORT_FUNC_IN_IRAM 选上；打开 CONFIG_PM_SLEEP_FUNC_IN_IRAM 时也会被选上。"
+  source: "components/esp_hw_support/Kconfig RTC_CLK_FUNC_IN_IRAM"
+
+- id: rtc_time_func_in_iram
+  symbol: CONFIG_RTC_TIME_FUNC_IN_IRAM
+  priority: 按需
+  module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  saving:
+    about_bytes: 1128
+    note: "实测 1128（esp32c5 ble_https_lightsleep_coex_demo，IDF v6.1.1，已打开 AUTO_SUSPEND）"
+  impact: "RTC 时间相关函数改放 flash。未开挂起时会被 ESP_HW_SUPPORT_FUNC_IN_IRAM 选上；打开 CONFIG_PM_SLEEP_FUNC_IN_IRAM 时也会被选上。"
+  source: "components/esp_hw_support/Kconfig RTC_TIME_FUNC_IN_IRAM"
+
+- id: esp_periph_ctrl_func_in_iram
+  symbol: CONFIG_ESP_PERIPH_CTRL_FUNC_IN_IRAM
+  priority: 按需
+  module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  impact: "外设控制函数（如 periph_module_reset）改放 flash，不能再从 IRAM 中断上下文调用。未开挂起时会被 ESP_HW_SUPPORT_FUNC_IN_IRAM 选上，PM 休眠及部分外设驱动也会选上它。"
+  source: "components/esp_hw_support/Kconfig ESP_PERIPH_CTRL_FUNC_IN_IRAM"
+
+- id: esp_regi2c_ctrl_func_in_iram
+  symbol: CONFIG_ESP_REGI2C_CTRL_FUNC_IN_IRAM
+  priority: 按需
+  module: FLASH SUSPEND
+  unless: [CONFIG_SPIRAM]
+  scope:
+    chips: [esp32c2, esp32c3, esp32c5, esp32c6, esp32c61, esp32h2, esp32p4]
+  when: {equals: "y"}
+  suggest: "n"
+  memory: IRAM
+  saving:
+    about_bytes: 904
+    note: "实测 904（esp32c5 ble_https_lightsleep_coex_demo，IDF v6.1.1，已打开 AUTO_SUSPEND）"
+  impact: "模拟 I2C 主控函数（regi2c_ctrl_read_reg/write_reg）改放 flash，不能再从 IRAM 中断上下文调用。未开挂起时会被 ESP_HW_SUPPORT_FUNC_IN_IRAM 选上，PM 休眠也会选上它。"
+  source: "components/esp_hw_support/Kconfig ESP_REGI2C_CTRL_FUNC_IN_IRAM"
+
 - id: bt_ctrl_run_in_flash_c3
   symbol: CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY
   priority: 按需
@@ -1224,6 +1382,94 @@
     note: "相对默认 128KB，512KB 多占 384KB"
   impact: "L2 缓存改回 128KB。缓存变小，未命中会变多。512KB 时缓存行默认也是 128 字节。"
   source: "components/esp_system/port/soc/esp32p4/Kconfig.cache CACHE_L2_CACHE_SIZE"
+
+- id: spiram_malloc_alwaysinternal
+  symbol: CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL
+  priority: 按需
+  module: PSRAM
+  requires: [CONFIG_SPIRAM]
+  when: {above: 4096}
+  suggest: 4096
+  memory: 堆
+  impact: "小于该阈值的 malloc() 优先放内部 RAM，默认 16384。降到 4096（或更低如 2048）可把更多小块分配移到 PSRAM，显著减少内部 RAM 占用，访问速度会略降。"
+  source: "components/esp_psram/Kconfig.spiram.common SPIRAM_MALLOC_ALWAYSINTERNAL"
+
+- id: spiram_try_wifi_lwip
+  symbol: CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP
+  priority: 按需
+  module: PSRAM
+  requires: [CONFIG_SPIRAM]
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  impact: "Wi-Fi 和 lwIP 内存优先从 PSRAM 分配，失败再回退内部 RAM。可明显节省内部堆，网络吞吐会略有下降。"
+  source: "components/esp_psram/Kconfig.spiram.common SPIRAM_TRY_ALLOCATE_WIFI_LWIP"
+
+- id: spiram_allow_bss_ext
+  symbol: CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY
+  priority: 按需
+  module: PSRAM
+  requires: [CONFIG_SPIRAM]
+  when: {equals: "n"}
+  suggest: "y"
+  memory: DRAM
+  impact: "允许 .bss 放到 PSRAM。打开后 lwip、net80211、pp、bt 库的 BSS 段会自动放到 PSRAM，节省内部 DRAM，访问速度会略降。"
+  source: "components/esp_psram/Kconfig.spiram.common SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY"
+
+- id: mbedtls_external_mem_alloc
+  symbol: CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC
+  priority: 按需
+  module: PSRAM
+  requires: [CONFIG_SPIRAM]
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  impact: "mbedTLS 动态内存改为从 PSRAM 分配，节省内部堆。TLS 握手与加解密速度会略降，敏感数据在未开 PSRAM 加密的芯片上需评估安全性。"
+  source: "components/mbedtls/Kconfig MBEDTLS_EXTERNAL_MEM_ALLOC"
+
+- id: nimble_external_mem_alloc
+  symbol: CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL
+  priority: 按需
+  module: PSRAM
+  requires: [CONFIG_SPIRAM]
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  impact: "NimBLE Host 动态内存改为从 PSRAM 分配，节省内部堆，访问速度略降。"
+  source: "components/bt/host/nimble/Kconfig.in BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL"
+
+- id: bt_ctrl_allow_spiram
+  symbol: CONFIG_BT_CTRL_ALLOW_MALLOC_FROM_SPIRAM
+  priority: 按需
+  module: PSRAM
+  requires: [CONFIG_SPIRAM]
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  impact: "实验功能。允许蓝牙控制器部分内存从 PSRAM 分配，减少内部 RAM 占用。"
+  source: "components/bt/porting_btdm/Kconfig.in BT_CTRL_ALLOW_MALLOC_FROM_SPIRAM"
+
+- id: nvs_cache_in_spiram
+  symbol: CONFIG_NVS_ALLOCATE_CACHE_IN_SPIRAM
+  priority: 按需
+  module: PSRAM
+  requires: [CONFIG_SPIRAM]
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  impact: "NVS 页缓存和 key hash 列表优先放 PSRAM，适合 NVS 分区或 key 较多的应用。NVS 读写速度会变慢。"
+  source: "components/nvs_flash/Kconfig NVS_ALLOCATE_CACHE_IN_SPIRAM"
+
+- id: mqtt_outbox_ext_mem
+  symbol: CONFIG_MQTT_OUTBOX_DATA_ON_EXTERNAL_MEMORY
+  priority: 按需
+  module: PSRAM
+  requires: [CONFIG_SPIRAM]
+  when: {equals: "n"}
+  suggest: "y"
+  memory: 堆
+  impact: "MQTT outbox 数据放到外部 PSRAM，节省内部堆。"
+  source: "components/mqtt/esp-mqtt/Kconfig MQTT_OUTBOX_DATA_ON_EXTERNAL_MEMORY"
 
 - id: spiram_libjmp
   symbol: CONFIG_SPIRAM_CACHE_LIBJMP_IN_IRAM

@@ -2,7 +2,7 @@
 
 `mem-optimize.py` 读取 ESP-IDF 工程的 `sdkconfig`，列出可以减少内存的配置项。不连接开发板，不编译，也不改配置。
 
-规则按 IDF 的主版本和次版本选择：`5.5.3` 与 `5.5.4` 共用一套，`6.1.x` 用另一套。芯片不在规则适用范围内，或 `sdkconfig` 里没有这个配置项，自动跳过。
+规则按 IDF 的主版本选择：`5.x` 共用一套（`5.x.yaml`），`6.x` 用另一套（`6.x.yaml`）。芯片不在规则适用范围内，或 `sdkconfig` 里没有这个配置项，自动跳过。
 
 ## 用法
 
@@ -29,9 +29,9 @@ python /path/to/mem-optimize.py /path/to/project
 ```markdown
 # 内存配置优化
 
-- IDF：5.5.2（系列 5.5）
+- IDF：5.5.2（系列 5.x）
 - 芯片：esp32c5
-- 规则：common.yaml + 5.5.yaml
+- 规则：common.yaml + 5.x.yaml
 
 ## 推荐优化
 
