@@ -10,9 +10,10 @@
 
 ```bash
 python /path/to/mem-optimize.py /path/to/project
+python /path/to/mem-optimize.py /path/to/sdkconfig
 ```
 
-不写工程路径时，使用当前目录。报告写到 `<project>/build/mem-optimize-config.md`。
+不写路径时，使用当前目录。传工程目录时，报告写到 `<project>/build/mem-optimize-config.md`。传 sdkconfig 文件时，报告写到该文件所在目录的 `mem-optimize-config.md`。分析只读这份 sdkconfig，不需要工程里的其他文件。
 
 | 参数 | 作用 |
 | --- | --- |

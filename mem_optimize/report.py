@@ -158,13 +158,45 @@ def _module(rule: Dict) -> str:
     return rule.get('module') or '其他'
 
 
-def evaluate(sdk: SdkConfig, rules: Sequence[Dict]) -> List[Dict]:
+def _saving_kind(rule: Dict, amount: Optional[int]) -> str:
+    if amount is None:
+        return 'none'
+    saving = rule.get('saving') or {}
+    if 'per_unit' in saving and saving.get('peak'):
+        return 'peak'
+    if 'per_unit_from' in saving or 'per_unit' in saving:
+        return 'per_unit'
+    if 'min_bytes' in saving:
+        return 'min'
+    if 'max_bytes' in saving:
+        return 'max'
+    if 'about_bytes' in saving or 'times' in saving:
+        return 'about'
+    return 'none'
+
+
+def evaluate(sdk: SdkConfig, rules: Sequence[Dict], json_only: bool = False) -> List[Dict]:
     rows = []
     for index, rule in enumerate(rules):
+        if json_only:
+            condition = rule.get('when') or {}
+            if condition.get('equals') == 'n':
+                continue
+            if _listed(rule, 'unless', 'unless'):
+                continue
         if not _matches(sdk, rule):
             continue
         amount = _estimate(sdk, rule)
+        rules_file = rule.get('rules_file') or 'common.yaml'
+        rule_id = rule.get('id') or ''
+        saving = rule.get('saving') or {}
         rows.append({
+            'id': rule_id,
+            'rules_file': rules_file,
+            'rule_ref': 'mem_optimize/rules/%s#%s' % (rules_file, rule_id) if rule_id else '',
+            'source': rule.get('source') or '',
+            'saving_note': saving.get('note') or '',
+            'bytes_kind': _saving_kind(rule, amount),
             'symbol': rule['symbol'],
             'current': _current(sdk, rule),
             'suggest': _suggest(rule),

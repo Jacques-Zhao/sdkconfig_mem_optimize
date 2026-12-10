@@ -109,3 +109,26 @@ def parse_sdkconfig_text(text: str) -> SdkConfig:
 def parse_sdkconfig(path: str) -> SdkConfig:
     with open(path, 'r', encoding='utf-8', errors='replace') as handle:
         return parse_sdkconfig_text(handle.read())
+
+
+def normalize_sdkconfig_json(raw_map: Dict) -> Dict[str, str]:
+    """Normalize a mem-analyze-sdkconfig.json dict into set CONFIG_* values.
+
+    Keys with None or empty values are omitted (unknown, not explicitly unset).
+    """
+    values: Dict[str, str] = {}
+    for key, value in (raw_map or {}).items():
+        if not isinstance(key, str) or not key.startswith('CONFIG_'):
+            continue
+        if value is None:
+            continue
+        text = _unquote(str(value))
+        if not text:
+            continue
+        values[key] = text
+    return values
+
+
+def sdkconfig_from_json(raw_map: Dict, version: Optional[str] = None) -> SdkConfig:
+    """Build a conservative SdkConfig from mem-analyze-sdkconfig.json (unset is empty)."""
+    return SdkConfig(version, normalize_sdkconfig_json(raw_map), set())

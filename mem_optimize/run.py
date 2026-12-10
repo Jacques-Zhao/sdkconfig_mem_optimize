@@ -28,15 +28,19 @@ def _idf_version(idf_path: str):
 def run(project_dir, build_dir=None, idf_path=None, check_kconfig=True):
     """Read sdkconfig and write the optimization report. Does not open a serial port."""
     project_dir = os.path.abspath(project_dir)
-    build_dir = os.path.abspath(build_dir or os.path.join(project_dir, 'build'))
-    sdk_path = os.path.join(project_dir, 'sdkconfig')
     revision = None
-    desc_path = os.path.join(build_dir, 'project_description.json')
-    if os.path.exists(desc_path):
-        with open(desc_path, 'r', encoding='utf-8') as handle:
-            description = json.load(handle)
-        sdk_path = description.get('config_file') or sdk_path
-        revision = description.get('git_revision') or description.get('idf_ver')
+    if os.path.isfile(project_dir):
+        sdk_path = project_dir
+        build_dir = os.path.abspath(build_dir or os.path.dirname(sdk_path))
+    else:
+        build_dir = os.path.abspath(build_dir or os.path.join(project_dir, 'build'))
+        sdk_path = os.path.join(project_dir, 'sdkconfig')
+        desc_path = os.path.join(build_dir, 'project_description.json')
+        if os.path.exists(desc_path):
+            with open(desc_path, 'r', encoding='utf-8') as handle:
+                description = json.load(handle)
+            sdk_path = description.get('config_file') or sdk_path
+            revision = description.get('git_revision') or description.get('idf_ver')
     if not os.path.exists(sdk_path):
         raise MemOptimizeError('sdkconfig not found: %s' % sdk_path)
 

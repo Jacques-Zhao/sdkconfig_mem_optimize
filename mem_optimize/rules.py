@@ -27,12 +27,14 @@ def _normalize(value):
 def _read(path: str) -> List[Dict]:
     with open(path, 'r', encoding='utf-8') as handle:
         loaded = yaml.safe_load(handle) or []
+    filename = os.path.basename(path)
     rules = []
     for item in loaded:
         when = item.get('when') or {}
         item['when'] = {key: _normalize(val) for key, val in when.items()}
         if 'suggest' in item:
             item['suggest'] = _normalize(item['suggest'])
+        item['rules_file'] = filename
         rules.append(item)
     return rules
 

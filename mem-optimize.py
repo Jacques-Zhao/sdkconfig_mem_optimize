@@ -15,7 +15,10 @@ from mem_optimize.run import run  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('project', nargs='?', default='.', help='ESP-IDF project directory')
+    parser.add_argument(
+        'project', nargs='?', default='.',
+        help='ESP-IDF 工程目录，或一个 sdkconfig 文件',
+    )
     parser.add_argument('-B', '--build-dir', help='Build directory (default: <project>/build)')
     parser.add_argument('--idf', help='IDF checkout used to check that rule symbols still exist')
     parser.add_argument('--no-kconfig-check', action='store_true', help='Do not scan IDF Kconfig for stale symbols')

@@ -767,6 +767,20 @@ class RunTest(unittest.TestCase):
         self.assertIn('sdkconfig', text)
         self.assertIn('CONFIG_ESP_WIFI_RX_IRAM_OPT', text)
 
+    def test_sdkconfig_file_writes_report_beside_it(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            sdk_path = os.path.join(root, 'customer-sdkconfig')
+            with open(sdk_path, 'w', encoding='utf-8') as handle:
+                handle.write(_header('6.1.1', 'CONFIG_IDF_TARGET="esp32c5"\nCONFIG_ESP_WIFI_RX_IRAM_OPT=y\n'))
+            path = run(sdk_path, check_kconfig=False)
+            with open(path, encoding='utf-8') as handle:
+                text = handle.read()
+        self.assertEqual(os.path.dirname(path), root)
+        self.assertTrue(path.endswith('mem-optimize-config.md'))
+        self.assertIn('6.1.1', text)
+        self.assertIn('系列 6.x', text)
+        self.assertIn('CONFIG_ESP_WIFI_RX_IRAM_OPT', text)
+
 
 if __name__ == '__main__':
     unittest.main()
